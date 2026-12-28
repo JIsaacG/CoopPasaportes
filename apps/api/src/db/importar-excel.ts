@@ -24,7 +24,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import pg from 'pg';
-import * as XLSX from 'xlsx';
+import XLSX from 'xlsx';
 import type { CoopSettings, Member, MemberInput, ProductVersion, TreasuryAccount, UserRecord } from '@coopasaportes/contracts';
 import { hashPassword } from '../auth/password.js';
 import { CommandExecutor, type CommandCtx, type HandlerOutput } from '../core/executor.js';
@@ -47,36 +47,16 @@ import { pgSeedTarget } from './semilla.js';
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const flag = (name: string) => process.argv.includes(name);
 
-const branch = process.env.NEON_BRANCH;
-const direct = process.env.DATABASE_URL_UNPOOLED;
-const app = process.env.DATABASE_URL_APP;
 const excelPath = arg('--archivo');
 const rehearsal = flag('--ensayo');
 
-if (!branch) throw new Error('Falta NEON_BRANCH');
-if (!direct || !app) throw new Error('Faltan DATABASE_URL_UNPOOLED y DATABASE_URL_APP (ejecute antes aplicar.ts con --guardar-en)');
 if (!excelPath) throw new Error('Indique el archivo Excel: --archivo <ruta>');
-if (!rehearsal && branch !== 'main') throw new Error('Fuera de main la importación solo se ensaya (--ensayo)');
-if (branch === 'main' && !rehearsal && !flag('--confirmo-main')) throw new Error('NEON_BRANCH=main: importar exige --confirmo-main');
 
-const outIdx = process.argv.indexOf('--guardar-en');
-const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;
-let keys = piiKeysFrom(process.env);
-if (!keys) {
-  if (!out) throw new Error('Faltan PII_KEY y PII_INDEX_KEY: use --guardar-en para generarlas');
-  const fresh = { PII_KEY: randomBytes(32).toString('base64'), PII_INDEX_KEY: randomBytes(32).toString('base64'), PII_KEY_VERSION: '1' };
-  const prev = await readFile(out, 'utf8').catch(() => '');
-  await writeFile(out, `${prev.replace(/\n?$/, '\n')}${Object.entries(fresh).map(([k, v]) => `${k}="${v}"`).join('\n')}\n`);
-  keys = piiKeysFrom({ ...process.env, ...fresh })!;
-  console.log(`[${branch}] claves de datos personales generadas y guardadas en ${out}`);
-}
-
-const log = (msg: string) => console.log(`[${branch}] ${msg}`);
-
-// ───────── Leer el Excel ─────────
+// ───────── Leer el Excel (antes de validar BD para poder verificar el parsing por separado) ─────────
 const wb = XLSX.readFile(resolve(excelPath));
 const aportesRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Aportes']!, { header: 1 });
-const loansRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos No Socios']!, { header: 1 });
+const loansSociosRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos Socios']!, { header: 1 });
+const loansNoSociosRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos No Socios']!, { header: 1 });
 
 interface ExcelMember { no: number; dni: string; fullName: string; contribDec: number }
 interface ExcelLoan { date: string; borrowerName: string; amount: number; rate: number; term: number; balance: number; guarantorName: string }
@@ -88,15 +68,22 @@ for (let i = 1; i < aportesRaw.length; i++) {
   excelMembers.push({ no: Number(r[0]), dni: String(r[1]).trim(), fullName: String(r[2]).trim(), contribDec: Number(r[3]) || 0 });
 }
 
-const excelLoans: ExcelLoan[] = [];
-for (let i = 1; i < loansRaw.length; i++) {
-  const r = loansRaw[i] as (string | number | undefined)[];
-  if (!r || r[0] == null || r[0] === '') continue;
-  const serial = Number(r[0]);
-  const jsDate = new Date((serial - 25569) * 86400000);
-  const date = jsDate.toISOString().slice(0, 10);
-  excelLoans.push({ date, borrowerName: String(r[1]).trim(), amount: Number(r[2]), rate: Number(r[3]), term: Number(r[4]), balance: Number(r[8]) || Number(r[2]), guarantorName: String(r[9] || '').trim() });
+function parseLoanRows(rows: unknown[][]): ExcelLoan[] {
+  const result: ExcelLoan[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] as (string | number | undefined)[];
+    if (!r || r[0] == null || r[0] === '') continue;
+    const serial = Number(r[0]);
+    const jsDate = new Date((serial - 25569) * 86400000);
+    const date = jsDate.toISOString().slice(0, 10);
+    result.push({ date, borrowerName: String(r[1]).trim(), amount: Number(r[2]), rate: Number(r[3]), term: Number(r[4]), balance: Number(r[8]) || Number(r[2]), guarantorName: String(r[9] || '').trim() });
+  }
+  return result;
 }
+
+const excelLoans: ExcelLoan[] = [...parseLoanRows(loansSociosRaw), ...parseLoanRows(loansNoSociosRaw)];
+
+const log = (msg: string) => console.log(`[importar] ${msg}`);
 
 log(`Excel: ${excelMembers.length} afiliados, ${excelMembers.filter((m) => m.contribDec > 0).length} con aportación en diciembre, ${excelLoans.length} préstamo(s)`);
 
@@ -112,6 +99,35 @@ function splitName(fullName: string): { first: string; last: string } {
   if (parts.length === 3) return { first: parts[0]!, last: parts.slice(1).join(' ') };
   const mid = Math.ceil(parts.length / 2);
   return { first: parts.slice(0, mid).join(' '), last: parts.slice(mid).join(' ') };
+}
+
+// Verificar emparejamiento antes de conectar a la BD
+let unmatched = 0;
+for (const em of excelMembers) {
+  if (!matchMember(em.fullName)) unmatched++;
+}
+if (unmatched > 0) log(`advertencia: ${unmatched} nombre(s) sin coincidencia en MEMBERS; se usará división automática`);
+
+// ───────── Validar variables de BD ─────────
+const branch = process.env.NEON_BRANCH;
+const direct = process.env.DATABASE_URL_UNPOOLED;
+const app = process.env.DATABASE_URL_APP;
+
+if (!branch) throw new Error('Falta NEON_BRANCH');
+if (!direct || !app) throw new Error('Faltan DATABASE_URL_UNPOOLED y DATABASE_URL_APP (ejecute antes aplicar.ts con --guardar-en)');
+if (!rehearsal && branch !== 'main') throw new Error('Fuera de main la importación solo se ensaya (--ensayo)');
+if (branch === 'main' && !rehearsal && !flag('--confirmo-main')) throw new Error('NEON_BRANCH=main: importar exige --confirmo-main');
+
+const outIdx = process.argv.indexOf('--guardar-en');
+const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;
+let keys = piiKeysFrom(process.env);
+if (!keys) {
+  if (!out) throw new Error('Faltan PII_KEY y PII_INDEX_KEY: use --guardar-en para generarlas');
+  const fresh = { PII_KEY: randomBytes(32).toString('base64'), PII_INDEX_KEY: randomBytes(32).toString('base64'), PII_KEY_VERSION: '1' };
+  const prev = await readFile(out, 'utf8').catch(() => '');
+  await writeFile(out, `${prev.replace(/\n?$/, '\n')}${Object.entries(fresh).map(([k, v]) => `${k}="${v}"`).join('\n')}\n`);
+  keys = piiKeysFrom({ ...process.env, ...fresh })!;
+  log(`claves de datos personales generadas y guardadas en ${out}`);
 }
 
 // ───────── Conectar a la base ─────────
