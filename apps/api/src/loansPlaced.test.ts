@@ -56,14 +56,13 @@ describe('reporte de préstamos colocados', () => {
     expect(tramo.months.map((x: Any) => x.month)).toEqual(['2026-04']);
     expect(tramo.rows.some((x: Any) => x.id === l3.id)).toBe(true);
     expect(tramo.rows.some((x: Any) => x.id === l2.id)).toBe(false);
-    const nav = (await get('/reports/loans-placed?area=aportaciones&year=2026')).body.data as Any;
-    expect(nav.rows.some((x: Any) => [l1.id, l2.id, l3.id].includes(x.id))).toBe(false);
+    expect((await get('/reports/loans-placed?area=aportaciones&year=2026')).status).toBe(400);
     expect((await get('/reports/loans-placed?area=general&year=2026&from=5&to=2')).body.code).toBe('INVALID_MONTH_RANGE');
     expect((await get('/reports/loans-placed?year=2026')).status).toBe(400);
     expect((await get('/reports/loans-placed?area=otro&year=2026')).status).toBe(400);
   });
 
-  it('una cuenta que opera solo el aportaciones no ve los préstamos colocados del área General', async () => {
+  it('cualquier operador puede ver los préstamos colocados (un solo producto)', async () => {
     const h = await makeHarness();
     const t = await h.login();
     const PASS = 'Temporal2026x';
@@ -72,7 +71,7 @@ describe('reporte de préstamos colocados', () => {
     let tok = await h.login('solo.aportaciones', PASS);
     const ch = await h.call(tok, 'POST', '/auth/change-password', { current_password: PASS, new_password: 'Definitiva2026y' });
     tok = (ch.body.data?.token as string | undefined) ?? tok;
-    expect((await h.call(tok, 'GET', '/reports/loans-placed?area=general&year=2026')).status).toBe(403);
-    expect((await h.call(tok, 'GET', '/reports/loans-placed?area=aportaciones&year=2026')).status).toBe(200);
+    expect((await h.call(tok, 'GET', '/reports/loans-placed?area=general&year=2026')).status).toBe(200);
+    expect((await h.call(tok, 'GET', '/reports/loans-placed?area=aportaciones&year=2026')).status).toBe(400);
   });
 });

@@ -71,7 +71,7 @@ describe('reporte de intereses generados por persona', () => {
     expect((await get('/reports/loan-interest?area=general&year=1990')).status).toBe(400);
   });
 
-  it('una cuenta que opera solo el aportaciones no ve los intereses del área General', async () => {
+  it('cualquier operador puede ver los intereses (un solo producto)', async () => {
     const h = await makeHarness();
     const t = await h.login();
     const PASS = 'Temporal2026x';
@@ -80,8 +80,7 @@ describe('reporte de intereses generados por persona', () => {
     let tok = await h.login('solo.aportaciones', PASS);
     const ch = await h.call(tok, 'POST', '/auth/change-password', { current_password: PASS, new_password: 'Definitiva2026y' });
     tok = (ch.body.data?.token as string | undefined) ?? tok;
-    expect((await h.call(tok, 'GET', '/reports/loan-interest?area=general&year=2026')).status).toBe(403);
-    expect((await h.call(tok, 'GET', '/reports/loan-interest?area=spin-off&year=2026')).status).toBe(403);
-    expect((await h.call(tok, 'GET', '/reports/loan-interest?area=aportaciones&year=2026')).status).toBe(200);
+    expect((await h.call(tok, 'GET', '/reports/loan-interest?area=general&year=2026')).status).toBe(200);
+    expect((await h.call(tok, 'GET', '/reports/loan-interest?area=aportaciones&year=2026')).status).toBe(400);
   });
 });

@@ -123,9 +123,9 @@ describe('rutas de adjuntos por socio', () => {
   const who = 's_0012_maria_jose_lopez_nunez';
   it('carpeta <codigo>_<nombre> sin tildes; expediente, ahorro por tipo y préstamos por tipo y número', () => {
     expect(D.receiptProof(m, { area: 'aportaciones' }, '2026-11-02', 'REC-2026-000124', 'image/jpeg'))
-      .toBe(`documents/socios/${who}/aportaciones/${who}_aportaciones_2026-11-02_rec_2026_000124.jpg`);
+      .toBe(`documents/socios/${who}/aportaciones/${who}_aportacion_2026-11-02_rec_2026_000124.jpg`);
     expect(D.receiptProof(m, { area: 'aportaciones' }, '2026-02-05', 'REC-2026-000125', 'image/jpeg'))
-      .toBe(`documents/socios/${who}/aportaciones/${who}_aportaciones_2026-02-05_rec_2026_000125.jpg`);
+      .toBe(`documents/socios/${who}/aportaciones/${who}_aportacion_2026-02-05_rec_2026_000125.jpg`);
     const loans = { NORMAL: 'general' } as const;
     for (const [product, folder] of Object.entries(loans)) {
       expect(D.receiptProof(m, { area: 'prestamos', product: product as keyof typeof loans, loan: 'PR-2026-0007' }, '2026-11-02', 'REC-2026-000123', 'application/pdf'))

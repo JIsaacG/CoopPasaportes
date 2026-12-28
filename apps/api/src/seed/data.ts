@@ -6,11 +6,11 @@ export function demoProducts(year: number): ProductDraftInput[] {
   const base = { currency: 'HNL' as const, effective_from: null, approval_reference: 'DEMO-ACTA-0001', required_documents: ['Copia de identidad', 'Solicitud firmada'] };
   return [
     {
-      ...base, product_code: 'NORMAL', name: 'Préstamo General', description: `${DEMO_NOTE}. Interés mensual sobre saldo, 8 % socios, 10 % no socios.`,
-      annual_nominal_rate: '0.08', minimum_principal: '1000.00', maximum_principal: '50000.00', minimum_installments: 1, maximum_installments: 24,
-      repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
-      late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
-      fees: [],
+      ...base, product_code: 'NORMAL', name: 'Préstamo General', description: `${DEMO_NOTE}. Cuotas niveladas mensuales.`,
+      annual_nominal_rate: '0.12', minimum_principal: '1000.00', maximum_principal: '50000.00', minimum_installments: 3, maximum_installments: 24,
+      repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'PERIODIC_PRORATA',
+      late_interest: { enabled: true, annual_nominal_rate: '0.18', grace_days: 5, allow_concurrent_ordinary_interest: false },
+      fees: [{ code: 'GASTO_ADMIN', name: 'Gasto administrativo (demostración)', kind: 'PERCENT', value: '0.02', base: 'PRINCIPAL', timing: 'DEDUCTED_AT_DISBURSEMENT', min_amount: '50.00', enabled: true }],
       max_active_loans_per_member: 2, guarantee_pct_of_contributions: '0.05', campaign: null}];
 }
 

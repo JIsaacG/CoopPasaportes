@@ -54,7 +54,7 @@ describe('usuarios con contraseña temporal por correo', () => {
     const m = mail.outbox[0]!;
     expect(m.to).toBe('persona@example.invalid');
     expect(m.subject).toContain('sus cuentas en línea');
-    expect(m.text).toContain('Administrador Cuenta General y Administrador de aportaciones');
+    expect(m.text).toContain('Cuenta de trabajo: Administrador');
     expect(m.html).toContain('https://coopasaportes.test/android-chrome-192x192.png');
     const [staffPass, portalPass] = passwordsIn(m);
     expect(staffPass).toBeTruthy();
@@ -157,7 +157,7 @@ describe('panel de una cuenta por producto', () => {
     expect(d.loans_pending_decision).toBe(mine.filter((l) => l.status === 'SOLICITADO' || l.status === 'EN_REVISION').length);
     const all = (await h.call(admin, 'GET', '/dashboard')).body.data as Any;
     expect(all.portfolio.active_loans).toBe(loans.filter((l) => l.status === 'DESEMBOLSADO').length);
-    expect(all.portfolio.active_loans).toBeGreaterThan(d.portfolio.active_loans);
+    expect(all.portfolio.active_loans).toBe(d.portfolio.active_loans);
   });
 });
 

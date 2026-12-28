@@ -33,8 +33,7 @@ async function setup() {
   const otro = members.find((m) => m.code === 'AF-0005')!;
   const socio = await account(h, admin, { username: 'socio.pide@correo.hn', role: 'SOCIO', member_id: member.id });
   const general = await account(h, admin, { username: 'admin.general', role: 'OPERADOR', product_scope: ['NORMAL'] });
-  const spinOff = await account(h, admin, { username: 'admin.spinoff', role: 'OPERADOR', product_scope: [] });
-  return { h, admin, product, member, otro, socio, general, spinOff };
+  return { h, admin, product, member, otro, socio, general };
 }
 
 const pide = (productId: string, extra: Any = {}) => ({ product_id: productId, amount: '8000.00', installments: 12, purpose: 'Arreglar el techo', note: 'Lo necesito en noviembre', idempotency_key: key(), ...extra });
@@ -72,17 +71,12 @@ describe('peticiones de préstamo desde el portal del socio', () => {
     expect((await h.call(socio.token, 'GET', '/loan-requests')).status).toBe(403);
   });
 
-  it('cada administración ve y responde solo las peticiones de su producto', async () => {
-    const { h, product, socio, general, spinOff, admin } = await setup();
+  it('la cuenta del producto ve y responde las peticiones de su producto', async () => {
+    const { h, product, socio, general, admin } = await setup();
     const req = (await post(h, socio.token, '/me/loan-requests', pide(product('NORMAL').id))).body.data as Any;
-    expect((await h.call(spinOff.token, 'GET', '/loan-requests')).body.data).toEqual([]);
-    expect((await h.call(spinOff.token, 'GET', `/loan-requests/${req.id}`)).status).toBe(404);
-    expect((await post(h, spinOff.token, `/loan-requests/${req.id}/reject`, { reason: 'No es de mi producto' })).status).toBe(404);
     expect(((await h.call(general.token, 'GET', '/loan-requests')).body.data as Any[]).map((x) => x.id)).toEqual([req.id]);
     expect(((await h.call(admin, 'GET', '/loan-requests')).body.data as Any[]).map((x) => x.id)).toEqual([req.id]);
-    // El panel cuenta las peticiones de cada cuenta.
     expect((await h.call(general.token, 'GET', '/dashboard')).body.data.loan_requests_pending).toBe(1);
-    expect((await h.call(spinOff.token, 'GET', '/dashboard')).body.data.loan_requests_pending).toBe(0);
   });
 
   it('la administración del producto la registra a nombre del socio y la aprueba ella misma', async () => {

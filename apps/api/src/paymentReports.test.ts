@@ -64,14 +64,10 @@ describe('pagos reportados desde el portal del socio', () => {
     expect(((await h.call(admin, 'GET', '/payment-reports')).body.data as Any[]).map((x) => x.id)).toEqual([rep.id]);
   });
 
-  it('cada cuenta ve y verifica solo los pagos de su producto', async () => {
+  it('la cuenta del producto ve y verifica los pagos de su producto', async () => {
     const { h, admin, loan, socio } = await setup();
     const rep = (await post(h, socio, '/me/payment-reports', cuota(loan.id))).body.data as Any;
-    const spinOff = await account(h, admin, { username: 'cuenta.spinoff', role: 'OPERADOR', product_scope: [] });
     const general = await account(h, admin, { username: 'cuenta.general', role: 'OPERADOR', product_scope: ['NORMAL'] });
-    expect((await h.call(spinOff, 'GET', '/payment-reports')).body.data).toEqual([]);
-    expect((await h.call(spinOff, 'GET', `/payment-reports/${rep.id}/proof`)).status).toBe(404);
-    expect((await post(h, spinOff, `/payment-reports/${rep.id}/decide`, { decision: 'RECHAZAR', reason: 'No es de mi producto' })).status).toBe(404);
     expect(((await h.call(general, 'GET', '/payment-reports')).body.data as Any[]).map((x) => x.id)).toEqual([rep.id]);
   });
 

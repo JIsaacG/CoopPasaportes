@@ -61,7 +61,7 @@ describe('recibo de cobro: efectivo sin foto, verlo y reimprimirlo', () => {
 
     // La carga histórica (cargarRecibo.ts, claves `carga-…`) muestra su respaldo de Hostinger; los cobros nuevos, el recibo del sistema.
     expect(d1.historical).toBe(false);
-    const hist = await post('/receipts', { member_id: m.id, business_date: '2026-03-11', account_id: cuenta.id, method: 'DEPOSITO', external_ref: 'HIST-1', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '100.00' }], idempotency_key: 'carga-0123456789abcdef' });
+    const hist = await post('/receipts', { member_id: m.id, business_date: '2026-04-11', account_id: cuenta.id, method: 'DEPOSITO', external_ref: 'HIST-1', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '100.00' }], idempotency_key: 'carga-0123456789abcdef' });
     expect(hist.status, JSON.stringify(hist.body)).toBe(200);
     // Lo registró gerencia; la cajera y quien solo consulta también lo ven como histórico (la marca no depende de quién mira).
     expect((await get(`/receipts/${hist.body.data.id}/document`)).body.data.historical).toBe(true);

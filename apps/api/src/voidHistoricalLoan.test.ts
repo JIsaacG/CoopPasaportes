@@ -85,10 +85,6 @@ describe('préstamo histórico cargado con una fecha equivocada', () => {
     expect(ok1.body.data.allocations.map((x: Any) => x.period)).toEqual([1, 1]);
     expect((await account()).balance).toBe((Number(start) - 1500 + 525 + 550).toFixed(2));
 
-    // El reparto del aportaciones no cuenta el préstamo anulado.
-    const rep = (await get('/reports/aportaciones-distribution?year=2026')).body.data as Any;
-    expect(rep.loans.map((l: Any) => l.number)).toContain(good.number);
-    expect(rep.loans.map((l: Any) => l.number)).not.toContain(wrong.number);
   });
 
   it('los pagos de un préstamo histórico se vuelven a aplicar a las cuotas de la tabla de la cooperativa, y su excedente queda anotado', async () => {

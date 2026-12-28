@@ -314,25 +314,26 @@ describe('devengo, recibos y reversos', () => {
   it('cobro sin comprobante: solo gerencia, queda pendiente con motivo, se lista y se subsana una sola vez', async () => {
     const { h, t, get, members, aportaciones } = await ctx();
     const m = members.find((x) => x.code === 'AF-0008')!;
-    const base = { member_id: m.id, business_date: '2026-10-16', account_id: aportaciones.id, method: 'DEPOSITO', lines: [{ type: 'CONTRIBUTION', amount: '700.00' }] };
+    const base = { member_id: m.id, business_date: '2026-10-16', account_id: aportaciones.id, method: 'DEPOSITO', lines: [{ type: 'CONTRIBUTION', amount: '500.00' }] };
     const motivo = 'Depósito histórico: la boleta no está en el archivo';
     expect((await post(h, t, '/receipts', { ...base, idempotency_key: 'pendiente-00' })).body.code).toBe('PROOF_REQUIRED');
     expect((await post(h, t, '/receipts', { ...base, proof_data_url: DEMO_PROOF, proof_pending_reason: motivo, idempotency_key: 'pendiente-01' })).body.code).toBe('PROOF_AND_PENDING');
     // Caja siempre adjunta el comprobante.
     const op = await h.login('operador.demo', 'Operador2026#demo');
     expect((await post(h, op, '/receipts', { ...base, proof_pending_reason: motivo, idempotency_key: 'pendiente-03' })).status).toBe(403);
+    const savingsBefore = (await get(`/members/${m.id}/savings`)).balances.regular;
     const r = await post(h, t, '/receipts', { ...base, proof_pending_reason: motivo, idempotency_key: 'pendiente-02' });
     expect(r.status).toBe(200);
     expect(r.body.data.proof).toBeUndefined();
     expect(r.body.data.proof_pending).toMatchObject({ reason: motivo, by: 'admincoopasaportes' });
-    expect((await get(`/members/${m.id}/savings`)).balances.aportaciones).toBe('700.00');
+    expect(new Decimal((await get(`/members/${m.id}/savings`)).balances.regular).minus(savingsBefore).toFixed(2)).toBe('500.00');
     expect((await get('/receipts?proof_pending=1')).map((x: Any) => x.id)).toEqual([r.body.data.id]);
     expect((await h.call(t, 'GET', `/receipts/${r.body.data.id}/proof`)).status).toBe(404);
 
     // Subsanar (caja puede): el comprobante va a la carpeta del aportaciones del socio; la marca queda como constancia.
     const fix = await post(h, op, `/receipts/${r.body.data.id}/proof`, { proof_data_url: DEMO_PROOF });
     expect(fix.status).toBe(200);
-    expect(fix.body.data.proof.path).toMatch(/\/ahorro\/aportaciones\/[a-z0-9_]+_ahorro_aportaciones_2026-10-16_/);
+    expect(fix.body.data.proof.path).toMatch(/\/aportaciones\/[a-z0-9_]+_aportacion_2026-10-16_/);
     const again = await get(`/receipts/${r.body.data.id}`);
     expect(again.proof_pending.reason).toBe(motivo);
     expect(again.proof.path).toBe(fix.body.data.proof.path);
@@ -392,8 +393,8 @@ describe('devengo, recibos y reversos', () => {
 
     const snap = await h.files();
     expect([...snap.files.keys()].some((k) => k.startsWith('documents/'))).toBe(false);
-    // Pago solo de aportaciones: carpeta del socio, ahorro general, fecha y folio en el nombre.
-    expect(rec.proof.path).toMatch(new RegExp(`^documents/socios/[a-z0-9_]+/ahorro/general/[a-z0-9_]+_ahorro_general_${rec.business_date}_${rec.folio.toLowerCase().replace(/-/g, '_')}\\.png$`));
+    // Pago solo de aportaciones: carpeta del socio, aportaciones, fecha y folio en el nombre.
+    expect(rec.proof.path).toMatch(new RegExp(`^documents/socios/[a-z0-9_]+/aportaciones/[a-z0-9_]+_aportacion_${rec.business_date}_${rec.folio.toLowerCase().replace(/-/g, '_')}\\.png$`));
     expect(await h.blob(rec.proof.path)).toBe(DEMO_PROOF);
   });
 
@@ -453,9 +454,12 @@ describe('dinero para prestar (cuentas de caja y bancos)', () => {
 
 describe('unificar cuentas y trasladar dinero', () => {
   it('une los saldos en una cuenta nueva, desactiva las de origen y el traslado mueve el dinero con su asiento', async () => {
-    const { h, t, get, accounts } = await ctx();
+    const { h, t, get } = await ctx();
     const cents = (v: string) => Math.round(Number(v) * 100);
-    const [a, b, c] = (accounts as Any[]);
+    const extra = await post(h, t, '/accounts', { code: 'EXTRA', name: 'Cuenta extra', kind: 'CAJA', opening_balance: '500.00' });
+    expect(extra.status, JSON.stringify(extra.body)).toBe(200);
+    const accounts = (await get('/accounts')) as Any[];
+    const [a, b, c] = [accounts.find((x) => x.code === 'NORMAL')!, accounts.find((x) => x.code === 'APORTACIONES')!, accounts.find((x) => x.code === 'EXTRA')!];
     const before = await get('/funds');
     const merged = await post(h, t, '/accounts/merge', { source_ids: [a!.id, b!.id], code: 'general', name: 'General', kind: 'BANCO' });
     expect(merged.status).toBe(200);
@@ -489,24 +493,18 @@ describe('cuentas por producto y bitácora de movimientos', () => {
     return changedLogin(h, username, PASS, 'Definitiva2026y');
   };
 
-  it('cada cuenta opera solo su producto, el administrador general aprueba y la bitácora la revisa otra persona', async () => {
+  it('la cuenta del producto opera préstamos, el administrador general aprueba y la bitácora la revisa otra persona', async () => {
     const { h, t, get, members, normal, cuentaNormal } = await ctx();
     const general = await account(h, t, 'prestamo.general', ['NORMAL']);
-    const spin = await account(h, t, 'spinoff', []);
     const m = members.find((x) => x.code === 'AF-0008')!;
     const request = (tok: string, key: string) => post(h, tok, '/loans', { product_id: normal.id, member_id: m.id, principal: '10000.00', installments: 12, disbursement_date: '2026-10-16', purpose: 'Prueba', idempotency_key: key });
 
-    const denied = await request(spin, 'scope-loan-01');
-    expect(denied.status).toBe(403);
-    expect(denied.body.message).toMatch(/opera solo General/);
     const loan = (await request(general, 'scope-loan-02')).body.data;
     expect(loan.status).toBe('SOLICITADO');
-    expect((await post(h, general, `/loans/${loan.id}/approve`)).status).toBe(403); // la aprobación es del administrador general
+    expect((await post(h, general, `/loans/${loan.id}/approve`)).status).toBe(403);
     expect((await post(h, t, `/loans/${loan.id}/approve`)).status).toBe(200);
-    expect((await post(h, spin, `/loans/${loan.id}/disburse`, { account_id: cuentaNormal.id })).status).toBe(403);
     expect((await post(h, general, `/loans/${loan.id}/disburse`, { account_id: cuentaNormal.id })).status).toBe(200);
     const aporte = (tok: string, key: string) => post(h, tok, '/receipts', { member_id: m.id, business_date: '2026-10-16', account_id: cuentaNormal.id, method: 'EFECTIVO', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '500.00' }], idempotency_key: key });
-    expect((await aporte(spin, 'scope-rec-001')).status).toBe(403);
     expect((await aporte(general, 'scope-rec-002')).status).toBe(200);
 
     const list = await get('/movements?pending=true');
@@ -515,7 +513,7 @@ describe('cuentas por producto y bitácora de movimientos', () => {
     expect(fromGeneral.every((r) => r.areas.includes('Préstamo General') && !r.own)).toBe(true);
     const approval = (list.rows as Any[]).find((r) => r.action === 'loan.approve' && r.reference === loan.number)!;
     expect(approval.own).toBe(true);
-    expect((await post(h, t, '/movements/review', { audit_ids: [approval.audit_id] })).status).toBe(403); // nadie revisa lo propio
+    expect((await post(h, t, '/movements/review', { audit_ids: [approval.audit_id] })).status).toBe(403);
     expect((await post(h, t, '/movements/review', { audit_ids: fromGeneral.map((r) => r.audit_id), note: 'Cotejado con los comprobantes' })).status).toBe(200);
     expect((await post(h, t, '/movements/review', { audit_ids: [fromGeneral[0]!.audit_id] })).body.code).toBe('ALREADY_REVIEWED');
     const after = await get('/movements?pending=true');
@@ -523,10 +521,8 @@ describe('cuentas por producto y bitácora de movimientos', () => {
     expect(after.pending).toBe(list.pending - 3);
     const reviewed = (await get('/movements') as Any).rows.find((r: Any) => r.audit_id === fromGeneral[0]!.audit_id);
     expect(reviewed.reviewed).toMatchObject({ by: 'admincoopasaportes', note: 'Cotejado con los comprobantes' });
-    expect((await h.call(spin, 'GET', '/movements')).status).toBe(403);
-    expect(((await get('/movements?area=general')).rows as Any[]).every((r) => r.products.includes())).toBe(true);
+    expect(((await get('/movements?area=general')).rows as Any[]).every((r) => r.products.includes('NORMAL'))).toBe(true);
 
-    // Los movimientos del administrador general los revisa otra persona (Consulta).
     await post(h, t, '/users', { username: 'vigilancia', display_name: 'Junta de Vigilancia', role: 'CONSULTA', password: PASS });
     const junta = await changedLogin(h, 'vigilancia', PASS, 'Definitiva2026y');
     expect((await post(h, junta, '/movements/review', { audit_ids: [approval.audit_id] })).status).toBe(200);
@@ -578,7 +574,7 @@ describe('afiliados, reportes, auditoría y respaldo', () => {
     const port = await get('/reports/portfolio');
     expect(port.rows).toHaveLength(1);
     const cash = await get('/reports/cash');
-    expect(cash.accounts.length).toBe(4);
+    expect(cash.accounts.length).toBe(2);
     const contrib = await get('/reports/contributions');
     expect(contrib.totals.expected).toBe('22500.00');
     const audit = (await get('/audit?limit=300')) as Any[];

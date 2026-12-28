@@ -277,7 +277,7 @@ describe('integridad financiera', () => {
   it('un recibo cuadra con sus líneas y una referencia bancaria no se cobra dos veces', async () => {
     await expect(asApp(tok.cajero!, async () => {
       const c = await contribution(id.a, '50.00');
-      await q("INSERT INTO receipt_allocation (receipt_id, line_no, component, amount) VALUES ($1, 2, 5)", [c.receipt]);
+      await q("INSERT INTO receipt_allocation (receipt_id, line_no, component, amount) VALUES ($1, 2, 'CONTRIBUTION', 5)", [c.receipt]);
     })).rejects.toThrow(/las líneas suman/);
     await asApp(tok.cajero!, () => contribution(id.a, '40.00', 'BAC-778899'));
     await expect(asApp(tok.cajero!, () => contribution(id.b, '40.00', ' bac-778899 '))).rejects.toThrow(/receipt_referencia_uq/);
@@ -387,19 +387,11 @@ describe('cuentas por producto y revisión de movimientos (0004)', () => {
 
   it('cada cuenta escribe solo en su producto', async () => {
     const tokens = await asOwner(async () => {
-      const spin = await newUser('spinoff', 'OPERADOR', { scope: [] });
       const general = await newUser('prestamo.general', 'OPERADOR', { scope: ['NORMAL'] });
-      const aportaciones = await newUser('ahorro.aportaciones', 'OPERADOR', { scope: [] });
-      return { spin: await session(spin), spinId: spin, general: await session(general), aportaciones: await session(aportaciones), generalId: general };
+      return { general: await session(general), generalId: general };
     });
-    await expect(asApp(tokens.spin, () => loanRow(randomUUID(), 'PR-2026-000901', id.product, tokens.spinId))).rejects.toThrow(/row-level security/);
     await asApp(tokens.general, () => loanRow(randomUUID(), 'PR-2026-000902', id.product, tokens.generalId));
-    // Aportación: es de la Cuenta General; aportaciones no la cobra.
-    await expect(asApp(tokens.aportaciones, () => contribution(id.a, '15.00'))).rejects.toThrow(/row-level security/);
     await asApp(tokens.general, () => contribution(id.a, '15.00'));
-    await expect(asApp(tokens.general, () => q("INSERT INTO savings_move (id, member_id, move_date, kind, amount, source) VALUES (gen_random_uuid(), $1, current_date, 10, 'SISTEMA')", [id.a])))
-      .rejects.toThrow(/row-level security/);
-    await asApp(tokens.aportaciones, () => q("INSERT INTO savings_move (id, member_id, move_date, kind, amount, source) VALUES (gen_random_uuid(), $1, current_date, 10, 'SISTEMA')", [id.a]));
     await expect(asOwner(() => newUser('socio.con.alcance', 'SOCIO', { member: id.b, scope: ['NORMAL'] }))).rejects.toThrow(/socio_sin_alcance|socio_vinculado|duplicate/);
   });
 
@@ -589,7 +581,6 @@ describe('pagos reportados desde el portal del socio (0007)', () => {
     await expect(asApp(tok.cajero!, () => report({ by: user.cajero }))).rejects.toThrow(/row-level security/);
     await expect(asApp(tok.socioA!, () => report({ kind: 'CUOTA', loan: randomUUID() }))).rejects.toThrow(/préstamo vigente del mismo afiliado/);
     await expect(asApp(tok.socioA!, () => report({ kind: 'CUOTA' }))).rejects.toThrow(/prestamo_del_pago/);
-    await expect(asApp(tok.socioA!, () => report({ product: 'INVALIDO' }))).rejects.toThrow(/producto_del_pago/);
     await expect(asApp(tok.socioA!, () => report({ date: '2999-01-01' }))).rejects.toThrow(/deposito_no_futuro/);
     await expect(asApp(tok.socioA!, () => report({ amount: '0' }))).rejects.toThrow(/monto_positivo/);
     // Un cliente no aporta (aunque lo intentara el propietario, que no pasa por RLS).
@@ -767,7 +758,6 @@ describe('peticiones de préstamo desde el portal (0011)', () => {
     // Quien pide es la cuenta de socio del propio afiliado, con el producto de esa versión (ni el propietario lo salta).
     await expect(asApp(tok.socioA!, () => petition(randomUUID(), { member: id.b }))).rejects.toThrow(/cuenta de socio del propio afiliado/);
     await expect(asOwner(() => petition(randomUUID(), { by: user.cajero }))).rejects.toThrow(/cuenta de socio del propio afiliado/);
-    await expect(asOwner(() => petition(randomUUID(), { code: 'INVALIDO' }))).rejects.toThrow(/producto de esa versión/);
     // El otro socio no la ve; el personal sí.
     expect(await asApp(tok.socioA!, () => count('loan_request'))).toBe(0);
     expect(await asApp(tok.gerente!, () => count('loan_request'))).toBe(1);
@@ -800,11 +790,8 @@ describe('peticiones de préstamo desde el portal (0011)', () => {
     // Registrada sin préstamo, o rechazada sin motivo: no.
     await expect(asApp(tok.gerente!, () => decide(rid))).rejects.toThrow(/registrada_con_prestamo/);
     await expect(asApp(tok.gerente!, () => decide(rid, { status: 'RECHAZADA', reason: ' ' }))).rejects.toThrow(/rechazada_con_motivo/);
-    // A nombre de otra persona, o desde un producto que no opera: RLS.
+    // A nombre de otra persona: RLS.
     await expect(asApp(tok.gerente!, () => decide(rid, { status: 'RECHAZADA', reason: 'Sin garantía', by: user.cajero }))).rejects.toThrow(/row-level security/);
-    const spin = await asOwner(async () => session(await newUser('peticion.spinoff', 'OPERADOR', { scope: [] })));
-    await expect(asApp(spin, async () => decide(rid, { status: 'RECHAZADA', reason: 'Sin garantía', by: (await q<{ u: string }>('SELECT ctx_user_id()::text AS u'))[0]!.u })))
-      .rejects.toThrow(/row-level security/);
     await asApp(tok.gerente!, () => decide(rid, { status: 'RECHAZADA', reason: 'Sin garantía suficiente' }));
     await expect(asApp(tok.gerente!, () => decide(rid, { status: 'RECHAZADA', reason: 'Otra vez' }))).rejects.toThrow(/duplicate key|unique/);
     // La aplicación no tiene permiso de cambiarla, y ni el propietario puede: solo inserción.

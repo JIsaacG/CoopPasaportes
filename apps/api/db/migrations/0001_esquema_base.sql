@@ -285,10 +285,12 @@ CREATE TABLE ledger_account (
 INSERT INTO ledger_account (code, name, kind) VALUES
   ('CARTERA_CREDITOS', 'Cartera de créditos', 'ACTIVO'),
   ('INTERESES_POR_COBRAR', 'Intereses por cobrar', 'ACTIVO'),
+  ('MORA_POR_COBRAR', 'Mora por cobrar', 'ACTIVO'),
   ('APORTACIONES_AFILIADOS', 'Aportaciones de afiliados', 'PASIVO'),
   ('UTILIDADES_DEL_PERIODO', 'Utilidades del período', 'PATRIMONIO'),
   ('FONDOS_APERTURA', 'Fondos de apertura', 'PATRIMONIO'),
   ('INGRESO_INTERESES', 'Ingreso por intereses', 'INGRESO'),
+  ('INGRESO_MORA', 'Ingreso por mora', 'INGRESO'),
   ('INGRESO_GASTOS_ADMINISTRATIVOS', 'Ingreso por gastos administrativos', 'INGRESO');
 
 /* ───────── Eventos y contabilidad (solo inserción) ───────── */
