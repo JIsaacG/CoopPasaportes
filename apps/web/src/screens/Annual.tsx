@@ -93,7 +93,6 @@ function ReportBody({ r, evo, who }: { r: AnnualReport; evo: Evolution | null; w
         <SectionHead id="resultados" title="Estado de resultados" />
         <CompareTable caption="Estado de resultados">
           <CompareRow label="Intereses de préstamos otorgados" system={res.ingresos_prestamos} official={off ? off.ingresos_prestamos : undefined} />
-          <CompareRow label="Intereses del General (préstamos eventuales)" system={res.ingresos_general} official={off ? off.ingresos_general : undefined} />
           {res.otros.filter((o) => !/General/i.test(o.name)).map((o) => <CompareRow key={o.name} label={o.name} system={o.amount} official={off ? off.ingresos_otros : undefined} />)}
           <CompareRow label="Total de ingresos" system={res.total_ingresos} official={off ? off.total_ingresos : undefined} strong />
           {res.gastos.map((g) => <CompareRow key={g.name} label={g.name} system={g.amount} />)}
@@ -113,9 +112,7 @@ function ReportBody({ r, evo, who }: { r: AnnualReport; evo: Evolution | null; w
         <CompareTable caption="Balance general">
           <CompareRow label={`Efectivo y depósitos en la cooperativa${bal.activos.efectivo_fuente ? ` (${bal.activos.efectivo_fuente})` : ''}`} system={bal.activos.efectivo} official={boff ? boff.efectivo_bancos : undefined} />
           <CompareRow label="Cartera: préstamos regulares" system={bal.activos.cartera_regular} official={boff ? boff.cartera : undefined} />
-          <CompareRow label="Cartera: General" system={bal.activos.cartera_general} official={boff ? boff.cartera_general : undefined} />
           <CompareRow label="Total de activos" system={bal.activos.total} strong />
-          <CompareRow label="Pasivo: aportaciones de los socios" system={bal.pasivos.ahorro_aportaciones} />
           <CompareRow label="Capital social (aportaciones puras)" system={bal.patrimonio.capital_social} official={boff ? boff.capital_social : undefined} />
           <CompareRow label="Utilidades capitalizadas (dividendos acumulados)" system={bal.patrimonio.utilidades_capitalizadas} />
           <CompareRow label="Otros no identificados (diferencia por conciliar)" system={bal.patrimonio.no_identificados} official={boff ? boff.no_identificados : undefined} />
@@ -154,7 +151,7 @@ function ReportBody({ r, evo, who }: { r: AnnualReport; evo: Evolution | null; w
 
       <section className="card stack tight report-section">
         <SectionHead id="capital" title="Composición del capital por socio">
-          <CsvButton name={`capital-${bal.date}`} rows={r.composicion.rows.map((x) => ({ codigo: x.member_code, nombre: x.name, aportes_puros_acumulados: x.aportes_puros_acumulados, capital_al_inicio: x.capital_inicio, aportes_del_periodo: x.aportes_periodo, retiros_del_periodo: x.retiros_periodo, dividendos_del_periodo: x.dividendos_periodo, capital_total: x.capital_total, ahorro_aportaciones: x.aportaciones }))} />
+          <CsvButton name={`capital-${bal.date}`} rows={r.composicion.rows.map((x) => ({ codigo: x.member_code, nombre: x.name, aportes_puros_acumulados: x.aportes_puros_acumulados, capital_al_inicio: x.capital_inicio, aportes_del_periodo: x.aportes_periodo, retiros_del_periodo: x.retiros_periodo, dividendos_del_periodo: x.dividendos_periodo, capital_total: x.capital_total, }))} />
         </SectionHead>
         {filterNote}
         <Table caption="Capital por socio" rows={mine(r.composicion.rows, (x) => x.name)} rowKey={(x) => x.member_id} stackOnMobile={false}

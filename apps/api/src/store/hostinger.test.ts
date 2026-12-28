@@ -122,11 +122,11 @@ describe('rutas de adjuntos por socio', () => {
   const m = { code: 'S_0012', first_names: 'María José', last_names: 'López Ñúñez' };
   const who = 's_0012_maria_jose_lopez_nunez';
   it('carpeta <codigo>_<nombre> sin tildes; expediente, ahorro por tipo y préstamos por tipo y número', () => {
-    expect(D.receiptProof(m, { area: 'ahorro', type: 'general' }, '2026-11-02', 'REC-2026-000124', 'image/jpeg'))
-      .toBe(`documents/socios/${who}/ahorro/general/${who}_ahorro_general_2026-11-02_rec_2026_000124.jpg`);
-    expect(D.receiptProof(m, { area: 'ahorro', type: }, '2026-02-05', 'REC-2026-000125', 'image/jpeg'))
-      .toBe(`documents/socios/${who}/ahorro/aportaciones/${who}_ahorro_aportaciones_2026-02-05_rec_2026_000125.jpg`);
-    const loans = { NORMAL: 'general', aportaciones: RAPIDO: MORA: 'reestructura_mora' } as const;
+    expect(D.receiptProof(m, { area: 'aportaciones' }, '2026-11-02', 'REC-2026-000124', 'image/jpeg'))
+      .toBe(`documents/socios/${who}/aportaciones/${who}_aportaciones_2026-11-02_rec_2026_000124.jpg`);
+    expect(D.receiptProof(m, { area: 'aportaciones' }, '2026-02-05', 'REC-2026-000125', 'image/jpeg'))
+      .toBe(`documents/socios/${who}/aportaciones/${who}_aportaciones_2026-02-05_rec_2026_000125.jpg`);
+    const loans = { NORMAL: 'general' } as const;
     for (const [product, folder] of Object.entries(loans)) {
       expect(D.receiptProof(m, { area: 'prestamos', product: product as keyof typeof loans, loan: 'PR-2026-0007' }, '2026-11-02', 'REC-2026-000123', 'application/pdf'))
         .toBe(`documents/socios/${who}/prestamos/${folder}/pr_2026_0007/${who}_prestamo_${folder}_pr_2026_0007_2026-11-02_rec_2026_000123.pdf`);
@@ -134,16 +134,15 @@ describe('rutas de adjuntos por socio', () => {
     expect(D.memberDoc(m, 'DNI_FRONT', 'image/png')).toBe(`documents/socios/${who}/expediente/${who}_dni_frente.png`);
     expect(D.memberDoc(m, 'PHOTO', 'image/jpeg')).toBe(`documents/socios/${who}/expediente/${who}_foto.jpg`);
   });
-  it('el tipo sale del recibo: el préstamo al que abona, o el aportaciones si es solo aportaciones', () => {
-    const loan = () => ({ product_code: as const, number: 'PR-1' });
-    expect(proofPlace([{ component: }], loan)).toEqual({ area: 'ahorro', type: });
-    expect(proofPlace([{ component: 'CONTRIBUTION' }, { component: }], loan)).toEqual({ area: 'ahorro', type: 'general' });
-    expect(proofPlace([{ component: 'CONTRIBUTION' }, { component: 'CAPITAL', loan_id: 'x' }], loan)).toEqual({ area: 'prestamos', product: loan: 'PR-1' });
+  it('el tipo sale del recibo: el préstamo al que abona, o aportaciones si es solo aportaciones', () => {
+    const loan = () => ({ product_code: 'NORMAL' as const, number: 'PR-1' });
+    expect(proofPlace([{ component: 'CONTRIBUTION' }], loan)).toEqual({ area: 'aportaciones' });
+    expect(proofPlace([{ component: 'CONTRIBUTION' }, { component: 'CAPITAL', loan_id: 'x' }], loan)).toEqual({ area: 'prestamos', product: 'NORMAL', loan: 'PR-1' });
   });
   it('las rutas cumplen el formato de object_key de la base, aun con nombres y números largos', () => {
     const key = /^[a-z0-9][a-z0-9/_.-]{9,299}$/;
     const long = { code: 'X'.repeat(40), first_names: 'Nombre '.repeat(20), last_names: 'Apellido '.repeat(20) };
-    expect(D.receiptProof(long, { area: 'prestamos', product: loan: 'N'.repeat(60) }, '2026-11-02', 'R'.repeat(60), 'image/webp')).toMatch(key);
+    expect(D.receiptProof(long, { area: 'prestamos', product: 'NORMAL', loan: 'N'.repeat(60) }, '2026-11-02', 'R'.repeat(60), 'image/webp')).toMatch(key);
     expect(D.memberDoc({ code: 'AB', first_names: '¡¿', last_names: '' }, 'RTN', 'image/png')).toMatch(key);
   });
 });

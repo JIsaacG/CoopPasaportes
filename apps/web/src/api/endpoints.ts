@@ -22,7 +22,7 @@ export interface LoanSummary {
 }
 export interface ReceiptPrint { at: string; by: string; copy: number }
 export interface ReceiptDocRow {
-  kind: 'CONTRIBUTION' | | 'LOAN'; amount: string; period?: string;
+  kind: 'CONTRIBUTION' | 'LOAN'; amount: string; period?: string;
   loan?: { id: string; number: string; product_code: string; period: number | null; periods?: number[]; parts: { component: string; amount: string }[]; cuotas: { paid: number; total: number; settled: boolean } | null };
 }
 export interface ReceiptDocument {

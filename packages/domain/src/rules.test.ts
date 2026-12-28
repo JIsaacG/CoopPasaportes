@@ -47,8 +47,7 @@ describe('validateProductForActivation', () => {
         { code: 'ADMIN', name: 'Admin 2', kind: 'FIXED', value: '1', base: 'OUTSTANDING', timing: 'AT_MATURITY', enabled: true }]}));
     expect(r.length).toBeGreaterThanOrEqual(8);
   });
-  it('aportaciones exige campaña y pago único exige ACT/365', () => {
-    expect(validateProductForActivation(product({ product_code: }))).toContain('Campaña navideña pendiente de configurar');
+  it('pago único exige ACT/365', () => {
     expect(validateProductForActivation(product({ repayment_frequency: 'SINGLE' }))).toContain('Pago único requiere base ACT_365_FIXED');
   });
 });
@@ -91,12 +90,12 @@ describe('simulate', () => {
     }
     expect(() => simulate(product({ minimum_installments: null }), { principal: '2000', disbursementDate: '2026-10-16' })).toThrowError(expect.objectContaining({ code: 'PRODUCT_LIMITS_MISSING' }));
   });
-  it('aportaciones de pago único usa la fecha final de la campaña', () => {
-    const nav = product({
-      product_code: repayment_frequency: 'SINGLE', amortization_method: 'BULLET', interest_basis: 'ACT_365_FIXED',
+  it('pago único calcula interés con ACT/365', () => {
+    const bullet = product({
+      product_code: 'NORMAL', repayment_frequency: 'SINGLE', amortization_method: 'BULLET', interest_basis: 'ACT_365_FIXED',
       minimum_installments: 1, maximum_installments: 1, minimum_principal: '500', maximum_principal: '20000',
       campaign: { year: 2026, applications_open: '2026-10-01', applications_close: '2026-11-30', final_due_date: '2026-12-15' }});
-    const s = simulate(nav, { principal: '5000.00', disbursementDate: '2026-10-16' });
+    const s = simulate(bullet, { principal: '5000.00', disbursementDate: '2026-10-16' });
     expect(s.rows[0]!.interest).toBe('98.63');
     expect(s.rows[0]!.payment).toBe('5098.63');
   });

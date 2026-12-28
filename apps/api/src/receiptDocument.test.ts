@@ -5,7 +5,7 @@ import { makeHarness } from './testkit.js';
 type Any = Record<string, any>;
 const TODAY = '2026-10-16';
 const PRODUCT = {
-  product_code: name: 'Préstamo aportaciones 2 % (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
+  product_code: 'NORMAL', name: 'Préstamo aportaciones 2 % (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
   minimum_installments: 1, maximum_installments: 12, repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
   late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
   fees: [], max_active_loans_per_member: null, guarantee_pct_of_contributions: null, approval_reference: 'Prueba', currency: 'HNL'};
@@ -20,8 +20,8 @@ describe('recibo de cobro: efectivo sin foto, verlo y reimprimirlo', () => {
     p = (await post(`/products/${p.id}/approve`)).body.data;
     p = (await post(`/products/${p.id}/activate`, { effective_from: TODAY })).body.data;
     const m = ((await get('/members')).body.data as Any[]).find((x) => x.code === 'AF-0008')!;
-    const cuenta = ((await get('/accounts')).body.data as Any[]).find((a) => a.code === )!;
-    expect((await post('/receipts', { member_id: m.id, business_date: '2026-03-10', account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines: [{ type: amount: '5000.00' }], idempotency_key: 'doc-fondos-0000' })).status).toBe(200);
+    const cuenta = ((await get('/accounts')).body.data as Any[]).find((a) => a.code === 'NORMAL')!;
+    expect((await post('/receipts', { member_id: m.id, business_date: '2026-03-10', account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '5000.00' }], idempotency_key: 'doc-fondos-0000' })).status).toBe(200);
     const loan = (await post('/loans/historical', { product_id: p.id, member_id: m.id, principal: '1000.00', installments: 2, disbursement_date: '2026-08-16', account_id: cuenta.id, purpose: 'Prueba', idempotency_key: 'doc-loan-0001' })).body.data as Any;
 
     // Caja: en efectivo cobra sin foto; un depósito sin foto se rechaza.
@@ -44,7 +44,7 @@ describe('recibo de cobro: efectivo sin foto, verlo y reimprimirlo', () => {
 
     // El documento: persona, cuenta, quién cobró y las cuotas con pago hasta ese recibo (no las de después).
     const d1 = (await get(`/receipts/${r1.body.data.id}/document`)).body.data as Any;
-    expect(d1).toMatchObject({ member: { code: 'AF-0008' }, account: { code: }, cashier: 'Cajera de prueba', prints: [] });
+    expect(d1).toMatchObject({ member: { code: 'AF-0008' }, account: { code: 'NORMAL' }, cashier: 'Cajera de prueba', prints: [] });
     expect(d1.rows).toMatchObject([{ kind: 'LOAN', amount: '515.05', loan: { number: loan.number, period: 1, cuotas: { paid: 1, total: 2, settled: false } } }]);
     const d2 = (await get(`/receipts/${r2.body.data.id}/document`)).body.data as Any;
     expect(d2.rows[0].loan.cuotas).toEqual({ paid: 2, total: 2, settled: true });
@@ -61,7 +61,7 @@ describe('recibo de cobro: efectivo sin foto, verlo y reimprimirlo', () => {
 
     // La carga histórica (cargarRecibo.ts, claves `carga-…`) muestra su respaldo de Hostinger; los cobros nuevos, el recibo del sistema.
     expect(d1.historical).toBe(false);
-    const hist = await post('/receipts', { member_id: m.id, business_date: '2026-03-11', account_id: cuenta.id, method: 'DEPOSITO', external_ref: 'HIST-1', proof_data_url: DEMO_PROOF, lines: [{ type: amount: '100.00' }], idempotency_key: 'carga-0123456789abcdef' });
+    const hist = await post('/receipts', { member_id: m.id, business_date: '2026-03-11', account_id: cuenta.id, method: 'DEPOSITO', external_ref: 'HIST-1', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '100.00' }], idempotency_key: 'carga-0123456789abcdef' });
     expect(hist.status, JSON.stringify(hist.body)).toBe(200);
     // Lo registró gerencia; la cajera y quien solo consulta también lo ven como histórico (la marca no depende de quién mira).
     expect((await get(`/receipts/${hist.body.data.id}/document`)).body.data.historical).toBe(true);

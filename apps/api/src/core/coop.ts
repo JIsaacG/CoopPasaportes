@@ -117,19 +117,18 @@ export function coopBalanceNow(l: LoanRec): string {
 
 /* ───────────────────────── Ahorro de los socios ───────────────────────── */
 
-const SIGN: Record<SavingsMove['kind'], 1 | -1> = { APORTE: 1, DIVIDENDO: 1, aportaciones: 1, RETIRO: -1, RETIRO_aportaciones: -1 };
+const SIGN: Record<SavingsMove['kind'], 1 | -1> = { APORTE: 1, DIVIDENDO: 1, RETIRO: -1 };
 const REGULAR = new Set<SavingsMove['kind']>(['APORTE', 'DIVIDENDO', 'RETIRO']);
 const signed = (m: SavingsMove): string => (SIGN[m.kind] > 0 ? m2(m.amount) : m2(dec(m.amount).neg()));
 
-export interface SavingsBalances { regular: string; aportes: string; dividendos: string; retiros: string; aportaciones: string }
+export interface SavingsBalances { regular: string; aportes: string; dividendos: string; retiros: string }
 
 export function savingsBalances(moves: SavingsMove[], upTo?: string): SavingsBalances {
   const list = upTo ? moves.filter((m) => m.date <= upTo) : moves;
   const sum = (k: SavingsMove['kind'][]) => add(...list.filter((m) => k.includes(m.kind)).map((m) => m.amount));
   return {
     regular: add(...list.filter((m) => REGULAR.has(m.kind)).map(signed)),
-    aportes: sum(['APORTE']), dividendos: sum(['DIVIDENDO']), retiros: sum(['RETIRO']),
-    aportaciones: add(...list.filter((m) => !REGULAR.has(m.kind)).map(signed))};
+    aportes: sum(['APORTE']), dividendos: sum(['DIVIDENDO']), retiros: sum(['RETIRO'])};
 }
 
 /** Movimientos del ahorro regular con signo, para el dividendo diario. */

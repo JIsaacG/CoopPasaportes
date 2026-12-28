@@ -7,7 +7,7 @@ const TODAY = '2026-10-16';
 
 /** Préstamo aportaciones con método coopasaportes al 2 % mensual sobre saldo. */
 const PRODUCT = {
-  product_code: name: 'Préstamo aportaciones 2 % (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
+  product_code: 'NORMAL', name: 'Préstamo aportaciones 2 % (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
   minimum_installments: 1, maximum_installments: 12, repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
   late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
   fees: [], max_active_loans_per_member: null, guarantee_pct_of_contributions: null, approval_reference: 'Prueba', currency: 'HNL'};
@@ -23,14 +23,14 @@ describe('préstamo histórico cargado con una fecha equivocada', () => {
     p = (await post(`/products/${p.id}/activate`, { effective_from: TODAY })).body.data;
     const members = (await get('/members')).body.data as Any[];
     const m = members.find((x) => x.code === 'AF-0008')!;
-    const account = async () => ((await get('/accounts')).body.data as Any[]).find((a) => a.code === )!;
+    const account = async () => ((await get('/accounts')).body.data as Any[]).find((a) => a.code === 'NORMAL')!;
     const cuenta = await account();
     let n = 0;
     const pay = async (loanId: string, date: string, amount: string, period?: number, tok = t) => post('/receipts', {
       member_id: m.id, business_date: date, account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF,
       lines: [{ type: 'LOAN', loan_id: loanId, amount, ...(period ? { period } : {}) }], idempotency_key: `anular-${++n}-0000`}, tok);
     // Fondos en la cuenta del aportaciones.
-    expect((await post('/receipts', { member_id: m.id, business_date: '2026-03-10', account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines: [{ type: amount: '5000.00' }], idempotency_key: 'anular-fondos-0000' })).status).toBe(200);
+    expect((await post('/receipts', { member_id: m.id, business_date: '2026-03-10', account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '5000.00' }], idempotency_key: 'anular-fondos-0000' })).status).toBe(200);
     const start = (await account()).balance;
     // Sobre PostgreSQL: diferencia entre la cartera según los préstamos y según la contabilidad (no debe cambiar al anular).
     const gap = async () => {
@@ -100,13 +100,13 @@ describe('préstamo histórico cargado con una fecha equivocada', () => {
     p = (await post(`/products/${p.id}/approve`)).body.data;
     p = (await post(`/products/${p.id}/activate`, { effective_from: TODAY })).body.data;
     const m = ((await get('/members')).body.data as Any[]).find((x) => x.code === 'AF-0007')!;
-    const account = async () => ((await get('/accounts')).body.data as Any[]).find((a) => a.code === )!;
+    const account = async () => ((await get('/accounts')).body.data as Any[]).find((a) => a.code === 'NORMAL')!;
     const cuenta = await account();
     let n = 0;
     const pay = async (loanId: string, date: string, amount: string, period?: number) => post('/receipts', {
       member_id: m.id, business_date: date, account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF,
       lines: [{ type: 'LOAN', loan_id: loanId, amount, ...(period ? { period } : {}) }], idempotency_key: `reasignar-${++n}-0000`});
-    expect((await post('/receipts', { member_id: m.id, business_date: '2026-03-10', account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines: [{ type: amount: '5000.00' }], idempotency_key: 'reasignar-fondos-0000' })).status).toBe(200);
+    expect((await post('/receipts', { member_id: m.id, business_date: '2026-03-10', account_id: cuenta.id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines: [{ type: 'CONTRIBUTION', amount: '5000.00' }], idempotency_key: 'reasignar-fondos-0000' })).status).toBe(200);
     const gap = async () => {
       if (!h.owner) return null;
       const [r] = await h.owner.query<Any>("SELECT (segun_registros - segun_contabilidad)::text AS d FROM coopasaportes.reconciliation WHERE cuenta = 'CARTERA_CREDITOS'");

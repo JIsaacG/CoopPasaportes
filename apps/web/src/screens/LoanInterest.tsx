@@ -7,13 +7,11 @@ import { Async, BackLink, Button, Empty, PageHead, Stat } from '../ui/basic';
 import { SelectField } from '../ui/Field';
 import type { IconName } from '../ui/icons';
 import { Membrete, MembretePie } from '../ui/Logo';
-import { FIRST_YEAR, shortDate } from './ContributionIncome';
+const FIRST_YEAR = 2026;
+const shortDate = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-/** Cada área de reportes con sus préstamos: General (préstamo general y reestructura por mora), aportaciones y General. */
 const AREAS: Record<PlacedArea, { report: string; loans: string; title: string; icon: IconName; note: string }> = {
-  general: { report: 'Reporte General', loans: 'préstamos generales y reestructuras por mora', title: 'Préstamo general', icon: 'coins', note: '' },
-  aportaciones: { report: 'Reporte aportaciones', loans: 'préstamos aportacioness', title: 'Préstamos aportacioness', icon: 'gift', note: ' (mismas cifras que el reparto del aportaciones)' },
-  'spin-off': { report: 'Reporte General', loans: 'préstamos General', title: 'General', icon: 'bolt', note: '' }};
+  general: { report: 'Reporte General', loans: 'préstamos generales', title: 'Préstamo general', icon: 'coins', note: '' }};
 type Loan = InterestLoan;
 interface Debtor { member_id: string; name: string; code: string; loans: Loan[]; principal: string; paid: string; due: string; interest: string }
 

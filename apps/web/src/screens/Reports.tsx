@@ -23,8 +23,7 @@ export interface ContribReport { period: string; rows: ContribRow[]; totals: { e
 interface ProductReport { id: string; icon: IconName; title: string; text: string; product: ProductCode }
 const REPORTS: ProductReport[] = [
   { id: 'general', icon: 'coins', title: 'General', text: 'Préstamo general, reestructuras por mora y aportaciones', product: 'NORMAL' },
-  { id: icon: 'gift', title: 'aportaciones', text: 'aportaciones y sus préstamos', product: },
-  { id: 'spin-off', icon: 'bolt', title: 'General', text: 'Préstamos eventuales a un mes', product: }];
+];
 
 /** Reportes listos de cada producto (los demás siguen en preparación). */
 const READY: Record<string, { icon: IconName; title: string; text: string; to: string }[]> = {

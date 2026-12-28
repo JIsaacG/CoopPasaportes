@@ -8,7 +8,7 @@ const TODAY = '2026-10-16';
 
 /** Producto con método coopasaportes (área General) para cargar préstamos históricos. */
 const PRODUCT = {
-  product_code: name: 'Préstamo coopasaportes (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
+  product_code: 'NORMAL', name: 'Préstamo coopasaportes (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
   minimum_installments: 1, maximum_installments: 24, repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
   late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
   fees: [], max_active_loans_per_member: null, guarantee_pct_of_contributions: null, approval_reference: 'Prueba', currency: 'HNL'};

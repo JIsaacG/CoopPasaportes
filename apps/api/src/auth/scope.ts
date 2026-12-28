@@ -1,7 +1,7 @@
 import { PRODUCT_AREAS, productAccountIds, type CoopSettings, type ProductCode, type UserRecord } from '@coopasaportes/contracts';
 import { forbidden } from '../errors.js';
 
-const PRODUCT_LABEL: Record<ProductCode, string> = { NORMAL: 'Préstamo General', MORA: 'Préstamo General (reestructura por mora)', RAPIDO: 'General', aportaciones: 'aportaciones' };
+const PRODUCT_LABEL: Record<ProductCode, string> = { NORMAL: 'Préstamo General' };
 
 /** ¿El usuario opera este producto? Sin alcance definido opera todos. */
 export const inProductScope = (u: Pick<UserRecord, 'product_scope'>, code: ProductCode): boolean => !u.product_scope?.length || u.product_scope.includes(code);
@@ -49,7 +49,6 @@ export function visibleAccountIds(u: Pick<UserRecord, 'product_scope'>, settings
 export function receiptProducts(r: { allocations: { component: string; loan_id?: string | undefined }[] }, loanProduct: (loanId: string) => ProductCode | undefined): ProductCode[] {
   return [...new Set(r.allocations.flatMap((a): ProductCode[] => {
     if (a.loan_id) { const p = loanProduct(a.loan_id); return p ? [p] : []; }
-    if (a.component === ) return [];
     if (a.component === 'CONTRIBUTION') return ['NORMAL'];
     return [];
   }))];

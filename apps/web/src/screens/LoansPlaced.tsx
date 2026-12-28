@@ -7,13 +7,15 @@ import { Async, BackLink, Button, Empty, PageHead, Stat } from '../ui/basic';
 import { SelectField } from '../ui/Field';
 import { ChipFilter } from '../ui/ListFilters';
 import { Membrete, MembretePie } from '../ui/Logo';
-import { FIRST_YEAR, monthName, monthOf, periodText, shortDate, type IncomeView } from './ContributionIncome';
+const FIRST_YEAR = 2026;
+type IncomeView = 'detalle' | 'mensual';
+const shortDate = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const monthName = (m: number): string => MONTHS[m - 1] ?? '';
+const monthOf = (d: string): string => monthName(Number(d.slice(5, 7)));
+const periodText = (year: number, from: number, to: number): string => from === 1 && to === 12 ? `${year}` : `${monthName(from)} – ${monthName(to)} ${year}`;
 
-/** Cada área tiene su reporte, en su tarjeta de Reportes: General, aportaciones y General. */
 const AREAS: Record<PlacedArea, { back: string; head: string; label: string }> = {
-  general: { back: 'Reporte General', head: 'Préstamos colocados · General', label: 'Préstamo general y reestructuras por mora' },
-  aportaciones: { back: 'Reporte aportaciones', head: 'Préstamos colocados · aportaciones', label: 'Préstamos con el aportaciones' },
-  'spin-off': { back: 'Reporte General', head: 'Préstamos colocados · General', label: 'Préstamos eventuales (General)' }};
+  general: { back: 'Reporte General', head: 'Préstamos colocados · General', label: 'Préstamo general' }};
 const titles = (area: PlacedArea): Record<IncomeView, string> => ({
   detalle: `Reporte de préstamos colocados · ${AREAS[area].head.split(' · ')[1]}`,
   mensual: `Reporte de préstamos colocados · ${AREAS[area].head.split(' · ')[1]}: total por mes`});

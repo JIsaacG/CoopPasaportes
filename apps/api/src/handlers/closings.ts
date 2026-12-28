@@ -34,11 +34,9 @@ export function loanIncome(repo: Repo, start: string, end: string, basis: Income
     if (gt(accrued, ZERO) || gt(collected, ZERO)) byLoan.push({ loan_id: l.id, member_id: l.member_id, product_code: l.product_code, accrued, collected, interest: basis === 'CAUSADO' ? accrued : collected });
   }
   const sum = (rows: LoanIncomeRow[], k: 'interest' | 'accrued' | 'collected') => add(...rows.map((x) => x[k]));
-  const reg = byLoan.filter((x) => x.product_code !== );
-  const spin = byLoan.filter((x) => x.product_code === );
   return {
-    basis, regular: sum(reg, 'interest'), general: sum(spin, 'interest'),
-    regular_accrued: sum(reg, 'accrued'), regular_collected: sum(reg, 'collected'), by_loan: byLoan};
+    basis, regular: sum(byLoan, 'interest'),
+    regular_accrued: sum(byLoan, 'accrued'), regular_collected: sum(byLoan, 'collected'), by_loan: byLoan};
 }
 
 /** Sobrantes de pago (lo pagado de más al cancelar un préstamo) cobrados en (start, end]: ingreso de la cooperativa. */
@@ -62,7 +60,7 @@ export function computeClosing(repo: Repo, input: ClosingInput, opts: ComputeOpt
   const otherTotal = add(...input.other_income.map((o) => o.amount));
   const surpluses = surplusIncome(repo, input.start, input.end);
   const income = {
-    loans: inc.regular, general: inc.general, other: input.other_income.map((o) => ({ name: o.name, amount: m2(o.amount) })), total: add(inc.regular, inc.general, otherTotal, surpluses),
+    loans: inc.regular, other: input.other_income.map((o) => ({ name: o.name, amount: m2(o.amount) })), total: add(inc.regular, otherTotal, surpluses),
     basis: inc.basis, loans_accrued: inc.regular_accrued, loans_collected: inc.regular_collected, ...(gt(surpluses, ZERO) ? { surpluses } : {})};
   const expenses = input.expenses.map((e) => ({ name: e.name, amount: m2(e.amount) }));
   const utility = opts.utilityOverride ?? sub(income.total, add(...expenses.map((e) => e.amount)));

@@ -70,15 +70,13 @@ export async function memberZip(memberId: string, onProgress?: (done: number, to
   }
   csv('recibos.csv', listed, ['recibo', 'fecha', 'forma_de_pago', 'referencia', 'total', 'concepto', 'anulado', 'comprobante']);
 
-  // Estado de cuenta del ahorro general y del aportaciones (los clientes no tienen ahorro).
+  // Estado de cuenta de las aportaciones (los clientes no tienen).
   if ((m.kind ?? 'SOCIO') === 'SOCIO') {
     try {
       const s = await coopApi.savings(memberId);
-      const isNav = (k: string) => k === || k === ;
-      const row = (r: (typeof s.rows)[number], saldo: string) => ({ fecha: r.date, movimiento: label(r.kind === ? 'aportaciones_AHORRO' : r.kind), monto: r.amount, saldo, referencia: r.ref, nota: r.note });
-      csv('ahorro/general/estado_de_cuenta.csv', s.rows.filter((r) => !isNav(r.kind)).map((r) => row(r, r.balance)), ['fecha', 'movimiento', 'monto', 'saldo', 'referencia', 'nota']);
-      csv('ahorro/aportaciones/estado_de_cuenta.csv', s.rows.filter((r) => isNav(r.kind)).map((r) => row(r, r.aportaciones_balance)), ['fecha', 'movimiento', 'monto', 'saldo', 'referencia', 'nota']);
-    } catch { missing.push('Estado de cuenta del ahorro'); }
+      const row = (r: (typeof s.rows)[number]) => ({ fecha: r.date, movimiento: label(r.kind), monto: r.amount, saldo: r.balance, referencia: r.ref, nota: r.note });
+      csv('aportaciones/estado_de_cuenta.csv', s.rows.map((r) => row(r)), ['fecha', 'movimiento', 'monto', 'saldo', 'referencia', 'nota']);
+    } catch { missing.push('Estado de cuenta de aportaciones'); }
   }
 
   // Cada préstamo: resumen y tabla de pagos.

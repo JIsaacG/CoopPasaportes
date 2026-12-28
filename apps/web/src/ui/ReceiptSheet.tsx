@@ -48,7 +48,7 @@ export function ReceiptSheet({ doc, copy, copyText }: { doc: ReceiptDocument; co
               {x.loan.cuotas && <div className="rs-line"><span>Cuotas</span><strong>{x.loan.cuotas.paid}/{x.loan.cuotas.total} cuotas{x.loan.cuotas.settled ? ' · préstamo pagado' : ''}</strong></div>}
             </>
           ) : (
-            <div className="rs-line"><span>{x.kind === ? 'aportaciones' : `Aportación general de ${periodLabel(x.period ?? r.business_date.slice(0, 7))}`}</span><strong><Money value={x.amount} /></strong></div>
+            <div className="rs-line"><span>{`Aportación de ${periodLabel(x.period ?? r.business_date.slice(0, 7))}`}</span><strong><Money value={x.amount} /></strong></div>
           )}
         </div>
       ))}

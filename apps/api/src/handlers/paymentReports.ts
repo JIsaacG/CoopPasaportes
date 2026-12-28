@@ -77,9 +77,9 @@ export function reportPayment(ctx: CommandCtx, i: Omit<PaymentReportInput, 'idem
       if (gt(amount, room)) throw unprocessable('EXCESS_NOT_ALLOWED', `A la aportación de ${ob.period} solo le faltan L ${room}`, { amount: `Máximo ${room}` });
       obligationId = ob.id;
     }
-    place = { area: 'ahorro', type: i.kind === ? : 'general' };
+    place = { area: 'aportaciones' };
   }
-  const product = loan ? loan.product_code : i.kind === ? : 'NORMAL';
+  const product = loan ? loan.product_code : 'NORMAL' as const;
 
   const mine = repo.paymentReports().filter((r) => r.member_id === memberId && !r.decision);
   if (mine.length >= MAX_PENDING_REPORTS) throw conflict('TOO_MANY_PENDING', `Ya tiene ${mine.length} pagos esperando verificación: espere a que la cooperativa los revise`);
@@ -177,8 +177,7 @@ export function decidePaymentReport(ctx: CommandCtx, a: { id: string; proof_data
     throw unprocessable('PORTAL_ACCOUNT_MISSING', `Falta indicar en qué cuenta entran los pagos del portal de ${label}: gerencia lo configura en Configuración general`);
   }
   const line: ReceiptInput['lines'][number] = r.loan_id ? { type: 'LOAN', loan_id: r.loan_id, amount }
-    : r.kind === ? { type: amount }
-      : { type: 'CONTRIBUTION', amount, ...(r.obligation_id ? { obligation_id: r.obligation_id } : {}) };
+    : { type: 'CONTRIBUTION', amount, ...(r.obligation_id ? { obligation_id: r.obligation_id } : {}) };
   const socio = repo.user(r.reported_by);
   // El recibo guarda el comprobante en la carpeta oficial del producto (con su folio); se quita de la carpeta de pendientes.
   const receipt = createReceipt(ctx, {

@@ -23,7 +23,6 @@ export function validateProductForActivation(p: ProductVersion): string[] {
     if (f.min_amount !== undefined && f.max_amount !== undefined && Number(f.min_amount) > Number(f.max_amount)) out.push(`Gasto ${f.code}: mínimo mayor que máximo`);
     if (f.base === 'OUTSTANDING' && f.timing !== 'PER_INSTALLMENT') out.push(`Gasto ${f.code}: la base saldo solo aplica por cuota`);
   }
-  if (p.product_code === && !p.campaign && p.interest_basis !== 'MENSUAL_SALDO') out.push('Campaña navideña pendiente de configurar');
   if (p.interest_basis === 'MENSUAL_SALDO' && p.repayment_frequency !== 'MONTHLY') out.push('El método coopasaportes es mensual');
   if (p.interest_basis === 'MENSUAL_SALDO' && p.fees.some((f) => f.enabled)) out.push('El método coopasaportes no lleva gastos descontados: el costo de transferencia se suma al monto');
   return out;

@@ -25,7 +25,7 @@ async function setup() {
   const accounts = (await h.call(admin, 'GET', '/accounts')).body.data as Any[];
   const acc = (code: string) => accounts.find((a) => a.code === code)!;
   // Cada área con su cuenta (Configuración general › cuentas de cada producto).
-  const set = await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: acc('NORMAL').id, general: acc().id, AHORRO_aportaciones: acc().id } });
+  const set = await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: acc('NORMAL').id } });
   expect(set.status, JSON.stringify(set.body)).toBe(200);
   const general = await account(h, admin, { username: 'consulta.general', role: 'OPERADOR', product_scope: ['NORMAL'] });
   const spinOff = await account(h, admin, { username: 'consulta.spinoff', role: 'OPERADOR', product_scope: [] });
@@ -38,7 +38,7 @@ async function setup() {
 describe('lo que consulta el administrador de un producto', () => {
   it('préstamos: solo los de su producto; los de otro se responden como inexistentes', async () => {
     const { h, general, spinOff, loans, loan } = await setup();
-    expect(((await h.call(general, 'GET', '/loans')).body.data as Any[]).length).toBe(loans.filter((l) => l.product_code === 'NORMAL' || l.product_code === ).length);
+    expect(((await h.call(general, 'GET', '/loans')).body.data as Any[]).length).toBe(loans.filter((l) => l.product_code === 'NORMAL').length);
     expect((await h.call(spinOff, 'GET', '/loans')).body.data).toEqual([]);
     for (const url of [`/loans/${loan.id}`, `/loans/${loan.id}/payoff`, `/loans/${loan.id}/seal`]) {
       expect((await h.call(spinOff, 'GET', url)).status, url).toBe(404);
@@ -67,12 +67,12 @@ describe('lo que consulta el administrador de un producto', () => {
     expect(((await h.call(general, 'GET', '/accounts')).body.data as Any[]).map((a) => a.code)).toEqual(['NORMAL']);
     expect((await h.call(admin, 'GET', '/accounts')).body.data.length).toBe(4);
     expect((await h.call(spinOff, 'GET', `/accounts/${acc('NORMAL').id}/movements`)).status).toBe(404);
-    expect((await h.call(spinOff, 'GET', `/accounts/${acc().id}/movements`)).status).toBe(200);
+    expect((await h.call(spinOff, 'GET', `/accounts/${acc('NORMAL').id}/movements`)).status).toBe(404);
     expect(((await h.call(spinOff, 'GET', '/funds')).body.data.accounts as Any[]).map((a) => a.code)).toEqual([]);
     expect(((await h.call(spinOff, 'GET', '/reports/cash')).body.data.accounts as Any[]).map((a) => a.code)).toEqual([]);
     const dash = (await h.call(spinOff, 'GET', '/dashboard')).body.data as Any;
     expect(dash.treasury.accounts.map((a: Any) => a.code)).toEqual([]);
-    expect(dash.savings).toMatchObject({ regular: '0.00', aportaciones: '0.00', accounts: 0 });
+    expect(dash.savings).toMatchObject({ regular: '0.00', accounts: 0 });
     expect((await h.call(spinOff, 'GET', '/reports/portfolio')).body.data.rows).toEqual([]);
     expect((await h.call(spinOff, 'GET', '/reports/contributions')).status).toBe(403);
     for (const url of ['/journal', '/closings', '/reports/annual?year=2026', '/reports/evolution']) {

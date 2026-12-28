@@ -28,11 +28,11 @@ function productsOf(repo: Repo, a: AuditEntry): ProductCode[] {
     const r = repo.receipts().find((x) => x.id === a.entity_id);
     if (!r) return [];
     const set = new Set<ProductCode>(r.allocations.map((x) => (x.loan_id ? repo.loans().find((l) => l.id === x.loan_id)?.product_code
-      : x.component === ? MOVEMENT_PRODUCT.aportaciones : MOVEMENT_PRODUCT.CONTRIBUTION)).filter((p): p is ProductCode => !!p));
+      : MOVEMENT_PRODUCT.CONTRIBUTION)).filter((p): p is ProductCode => !!p));
     return [...set];
   }
-  if (a.action === 'savings.withdraw') return [d.kind === ? MOVEMENT_PRODUCT.aportaciones : MOVEMENT_PRODUCT.CONTRIBUTION];
-  if (a.action === 'member.liquidate') return [MOVEMENT_PRODUCT.CONTRIBUTION, MOVEMENT_PRODUCT.aportaciones];
+  if (a.action === 'savings.withdraw') return [MOVEMENT_PRODUCT.CONTRIBUTION];
+  if (a.action === 'member.liquidate') return [MOVEMENT_PRODUCT.CONTRIBUTION];
   return [];
 }
 

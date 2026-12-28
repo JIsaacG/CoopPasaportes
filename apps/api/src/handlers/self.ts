@@ -53,7 +53,7 @@ function monthly(rows: ReturnType<typeof getSavings>['rows'], obligations: Contr
   const byPeriod = new Map<string, MonthlyContribution>();
   const get = (period: string): MonthlyContribution => {
     let m = byPeriod.get(period);
-    if (!m) { m = { period, aportes: ZERO, retiros: ZERO, dividendos: ZERO, aportaciones: ZERO, balance: ZERO, expected: null, obligation_status: null }; byPeriod.set(period, m); }
+    if (!m) { m = { period, aportes: ZERO, retiros: ZERO, dividendos: ZERO, balance: ZERO, expected: null, obligation_status: null }; byPeriod.set(period, m); }
     return m;
   };
   for (const r of rows) {
@@ -61,8 +61,6 @@ function monthly(rows: ReturnType<typeof getSavings>['rows'], obligations: Contr
     if (r.kind === 'APORTE') m.aportes = add(m.aportes, r.amount);
     else if (r.kind === 'RETIRO') m.retiros = add(m.retiros, r.amount);
     else if (r.kind === 'DIVIDENDO') m.dividendos = add(m.dividendos, r.amount);
-    else if (r.kind === ) m.aportaciones = add(m.aportaciones, r.amount);
-    else m.aportaciones = sub(m.aportaciones, r.amount);
     m.balance = r.balance;
   }
   for (const o of obligations) {

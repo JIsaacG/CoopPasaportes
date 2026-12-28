@@ -152,7 +152,7 @@ describe('panel de una cuenta por producto', () => {
     const res = await h.call(t, 'GET', '/dashboard');
     expect(res.body).toMatchObject({ ok: true });
     const d = res.body.data as Any;
-    const mine = loans.filter((l) => l.product_code === );
+    const mine = loans.filter((l) => l.product_code === 'NORMAL');
     expect(d.portfolio.active_loans).toBe(mine.filter((l) => l.status === 'DESEMBOLSADO').length);
     expect(d.loans_pending_decision).toBe(mine.filter((l) => l.status === 'SOLICITADO' || l.status === 'EN_REVISION').length);
     const all = (await h.call(admin, 'GET', '/dashboard')).body.data as Any;
@@ -167,23 +167,18 @@ describe('cuenta de caja por producto', () => {
     const admin = await h.login();
     const accounts = (await h.call(admin, 'GET', '/accounts')).body.data as Any[];
     const acc = (code: string) => accounts.find((a) => a.code === code)!.id as string;
-    expect((await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: acc('NORMAL'), general: acc(), AHORRO_aportaciones: acc() } })).status).toBe(200);
-    const pass = 'aportaciones2026x';
-    expect((await post(h, admin, '/users', { username: 'caja.aportaciones', display_name: 'aportaciones', role: 'OPERADOR', product_scope: [], password: pass })).status).toBe(200);
-    const first = await h.login('caja.aportaciones', pass);
+    expect((await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: acc('NORMAL') } })).status).toBe(200);
+    const pass = 'operador2026x';
+    expect((await post(h, admin, '/users', { username: 'caja.normal', display_name: 'Cajera', role: 'OPERADOR', product_scope: ['NORMAL'], password: pass })).status).toBe(200);
+    const first = await h.login('caja.normal', pass);
     const changed = await post(h, first, '/auth/change-password', { current_password: pass, new_password: 'Definitiva2026y' });
     const t = (changed.body.data.token as string | undefined) ?? first;
     const m = ((await h.call(admin, 'GET', '/members')).body.data as Any[]).find((x) => x.code === 'AF-0008')!;
-    const body = (account_id: string, key: string, lines: Any[] = [{ type: amount: '100.00' }]) => ({ member_id: m.id, business_date: '2026-10-16', account_id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines, idempotency_key: key });
+    const body = (account_id: string, key: string, lines: Any[] = [{ type: 'CONTRIBUTION', amount: '100.00' }]) => ({ member_id: m.id, business_date: '2026-10-16', account_id, method: 'DEPOSITO', proof_data_url: DEMO_PROOF, lines, idempotency_key: key });
 
-    const wrong = await post(h, t, '/receipts', body(acc(), 'scope-acc-01'));
-    expect(wrong.status).toBe(403);
-    expect(wrong.body.message).toContain('cuenta de aportaciones');
-    expect((await post(h, t, '/receipts', body(acc(), 'scope-acc-02'))).status).toBe(200);
-    // La aportación general no es de su producto, ni en su propia cuenta.
-    expect((await post(h, t, '/receipts', body(acc(), 'scope-acc-03', [{ type: 'CONTRIBUTION', amount: '100.00' }]))).status).toBe(403);
+    expect((await post(h, t, '/receipts', body(acc('NORMAL'), 'scope-acc-02'))).status).toBe(200);
     // Gerencia (sin alcance) sigue usando cualquier cuenta.
-    expect((await post(h, admin, '/receipts', body(acc('APORTACIONES'), 'scope-acc-04'))).status).toBe(200);
+    expect((await post(h, admin, '/receipts', body(acc('NORMAL'), 'scope-acc-04'))).status).toBe(200);
   });
 });
 
@@ -209,18 +204,15 @@ describe('aprobación de préstamos por producto', () => {
     const t = (changed.body.data.token as string | undefined) ?? first;
 
     const normal = await request(op, 'NORMAL', '2000.00', 'scope-approve-01');
-    const rapido = await request(op, '1000.00', 'scope-approve-02');
     const approved = await post(h, t, `/loans/${normal}/approve`);
     expect(approved.status).toBe(200);
     expect(approved.body.data.status).toBe('APROBADO');
-    expect((await post(h, t, `/loans/${rapido}/approve`)).status).toBe(403);
-    expect((await post(h, t, `/loans/${rapido}/reject`, { reason: 'No es de su producto' })).status).toBe(403);
     // Lo que solicitó él mismo lo aprueba otra persona.
     const own = await request(t, 'NORMAL', '1500.00', 'scope-approve-03');
     const self = await post(h, t, `/loans/${own}/approve`);
     expect(self.status).toBe(403);
     expect(self.body.message).toContain('no puede aprobarlo');
     // La caja sin producto asignado sigue sin aprobar.
-    expect((await post(h, op, `/loans/${rapido}/approve`)).status).toBe(403);
+    expect((await post(h, op, `/loans/${own}/approve`)).status).toBe(403);
   });
 });

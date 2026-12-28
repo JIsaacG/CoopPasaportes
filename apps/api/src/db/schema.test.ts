@@ -589,7 +589,7 @@ describe('pagos reportados desde el portal del socio (0007)', () => {
     await expect(asApp(tok.cajero!, () => report({ by: user.cajero }))).rejects.toThrow(/row-level security/);
     await expect(asApp(tok.socioA!, () => report({ kind: 'CUOTA', loan: randomUUID() }))).rejects.toThrow(/préstamo vigente del mismo afiliado/);
     await expect(asApp(tok.socioA!, () => report({ kind: 'CUOTA' }))).rejects.toThrow(/prestamo_del_pago/);
-    await expect(asApp(tok.socioA!, () => report({ product: }))).rejects.toThrow(/producto_del_pago/);
+    await expect(asApp(tok.socioA!, () => report({ product: 'INVALIDO' }))).rejects.toThrow(/producto_del_pago/);
     await expect(asApp(tok.socioA!, () => report({ date: '2999-01-01' }))).rejects.toThrow(/deposito_no_futuro/);
     await expect(asApp(tok.socioA!, () => report({ amount: '0' }))).rejects.toThrow(/monto_positivo/);
     // Un cliente no aporta (aunque lo intentara el propietario, que no pasa por RLS).
@@ -767,7 +767,7 @@ describe('peticiones de préstamo desde el portal (0011)', () => {
     // Quien pide es la cuenta de socio del propio afiliado, con el producto de esa versión (ni el propietario lo salta).
     await expect(asApp(tok.socioA!, () => petition(randomUUID(), { member: id.b }))).rejects.toThrow(/cuenta de socio del propio afiliado/);
     await expect(asOwner(() => petition(randomUUID(), { by: user.cajero }))).rejects.toThrow(/cuenta de socio del propio afiliado/);
-    await expect(asOwner(() => petition(randomUUID(), { code: }))).rejects.toThrow(/producto de esa versión/);
+    await expect(asOwner(() => petition(randomUUID(), { code: 'INVALIDO' }))).rejects.toThrow(/producto de esa versión/);
     // El otro socio no la ve; el personal sí.
     expect(await asApp(tok.socioA!, () => count('loan_request'))).toBe(0);
     expect(await asApp(tok.gerente!, () => count('loan_request'))).toBe(1);

@@ -71,7 +71,6 @@ export function PortalHome() {
               <Alerts alerts={a.alerts} />
               <div className="stats">
                 <Stat label="Sus ahorros (aportaciones)" value={formatMoney(a.savings.balances.regular)} note="Aportes + dividendos − retiros" tone="ok" />
-                <Stat label="aportaciones" value={formatMoney(a.savings.balances.aportaciones)} note="Aparte de sus aportaciones" />
                 <Stat label="Lo que debe en préstamos" value={formatMoney((Number(owed) / 100).toFixed(2))} note={live.length ? `${live.length} ${live.length === 1 ? 'préstamo vigente' : 'préstamos vigentes'}` : 'No tiene préstamos vigentes'} tone={a.alerts.some((x) => x.code === 'LOAN_OVERDUE') ? 'warn' : undefined} />
               </div>
               <div className="big-actions">
@@ -109,14 +108,13 @@ function SavingsBody({ a }: { a: SelfAccount }) {
   const allMonths = [...a.monthly].reverse();
   const years = [...new Set(allMonths.map((m) => m.period.slice(0, 4)))];
   const months = allMonths.filter((m) => !year || m.period.startsWith(year));
-  const regular = s.rows.filter((r) => r.kind !== && r.kind !== );
+  const regular = s.rows;
   return (
     <div className="stack">
       <div className="stats">
         <Stat label="Saldo de su cuenta" value={formatMoney(s.balances.regular)} note="Aportes + dividendos − retiros" tone="ok" />
         <Stat label="Total aportado" value={formatMoney(s.balances.aportes)} note={toCents(s.balances.retiros) > 0n ? `Ha retirado ${formatMoney(s.balances.retiros)}` : 'Sin retiros'} />
         <Stat label="Dividendos recibidos" value={formatMoney(s.balances.dividendos)} note="Sumados a su cuenta" />
-        <Stat label="aportaciones" value={formatMoney(s.balances.aportaciones)} />
       </div>
       {s.open_period && (
         <Alert tone="info" title={`Dividendo que lleva ganado en este período: ${formatMoney(s.open_period.estimate)}`}>
@@ -125,7 +123,7 @@ function SavingsBody({ a }: { a: SelfAccount }) {
       )}
       <section className="stack tight">
         <div className="row between"><h2 style={{ margin: 0 }}>Aportaciones mes a mes</h2>
-          <CsvButton name={`aportaciones-${a.member.code}`} rows={a.monthly.map((m) => ({ mes: m.period, cuota_del_mes: m.expected ?? '', aportado: m.aportes, retiros: m.retiros, dividendos: m.dividendos, aportaciones: m.aportaciones, saldo_al_cierre: m.balance, estado: m.obligation_status ?? '' }))} /></div>
+          <CsvButton name={`aportaciones-${a.member.code}`} rows={a.monthly.map((m) => ({ mes: m.period, cuota_del_mes: m.expected ?? '', aportado: m.aportes, retiros: m.retiros, dividendos: m.dividendos, saldo_al_cierre: m.balance, estado: m.obligation_status ?? '' }))} /></div>
         {years.length > 1 && <div style={{ maxWidth: 260 }}><SelectField label="Año" value={year} onChange={setYear} placeholder="Todos los años" options={years.map((y) => ({ value: y, label: y }))} /></div>}
         <Table<MonthlyContribution> caption="Aportaciones mes a mes" rows={months} rowKey={(m) => m.period} stackOnMobile={false} emptyTitle="Todavía no tiene aportaciones" columns={[
           { key: 'p', header: 'Mes', render: (m) => <span style={{ whiteSpace: 'nowrap' }}>{periodLabel(m.period)}</span> },

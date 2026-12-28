@@ -9,7 +9,7 @@ const TODAY = '2026-10-16';
 
 /** Producto con método coopasaportes al 2 % mensual (área General: reestructura por mora). */
 const PRODUCT = {
-  product_code: name: 'Préstamo coopasaportes 2 % (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
+  product_code: 'NORMAL', name: 'Préstamo coopasaportes 2 % (prueba)', annual_nominal_rate: '0.24', minimum_principal: '500.00', maximum_principal: '50000.00',
   minimum_installments: 1, maximum_installments: 24, repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
   late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
   fees: [], max_active_loans_per_member: null, guarantee_pct_of_contributions: null, approval_reference: 'Prueba', currency: 'HNL'};
@@ -54,17 +54,9 @@ describe('reporte de intereses generados por persona', () => {
     expect(g1).toMatchObject({ area: 'general', year: 2026, as_of: TODAY });
     expect(g1.years).toContain(2026);
     expect(g1.loans.find((l: Any) => l.id === loan.id)).toMatchObject({
-      number: loan.number, product_code: member_code: 'AF-0008', status: 'DESEMBOLSADO', disbursement_date: '2026-08-16',
+      number: loan.number, product_code: 'NORMAL', member_code: 'AF-0008', status: 'DESEMBOLSADO', disbursement_date: '2026-08-16',
       principal: '1000.00', paid: '515.05', due: '515.05', interest: '30.10'});
     expect(g1.loans.every((l: Any) => l.member_name && !('account_id' in l))).toBe(true);
-    // Cada área trae solo sus productos; el aportaciones da las mismas cifras que el reparto.
-    const nav = await report();
-    expectConsistent(nav);
-    expect(nav.loans.some((l: Any) => l.id === loan.id)).toBe(false);
-    expect((await report('spin-off')).loans.some((l: Any) => l.id === loan.id)).toBe(false);
-    const dist = (await get('/reports/aportaciones-distribution?year=2026')).body.data as Any;
-    expect(nav.loans).toEqual(dist.loans);
-    expect(nav.totals.interest).toBe(dist.totals.interest);
     // Otro año no trae el préstamo.
     expect((await get('/reports/loan-interest?area=general&year=2025')).body.data.loans.some((l: Any) => l.id === loan.id)).toBe(false);
 

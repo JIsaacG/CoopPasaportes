@@ -6,26 +6,12 @@ export function demoProducts(year: number): ProductDraftInput[] {
   const base = { currency: 'HNL' as const, effective_from: null, approval_reference: 'DEMO-ACTA-0001', required_documents: ['Copia de identidad', 'Solicitud firmada'] };
   return [
     {
-      ...base, product_code: 'NORMAL', name: 'Préstamo Normal', description: `${DEMO_NOTE}. Cuotas niveladas mensuales.`,
-      annual_nominal_rate: '0.12', minimum_principal: '1000.00', maximum_principal: '50000.00', minimum_installments: 3, maximum_installments: 24,
-      repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'PERIODIC_PRORATA',
-      late_interest: { enabled: true, annual_nominal_rate: '0.18', grace_days: 5, allow_concurrent_ordinary_interest: false },
-      fees: [{ code: 'GASTO_ADMIN', name: 'Gasto administrativo (demostración)', kind: 'PERCENT', value: '0.02', base: 'PRINCIPAL', timing: 'DEDUCTED_AT_DISBURSEMENT', min_amount: '50.00', enabled: true }],
-      max_active_loans_per_member: 2, guarantee_pct_of_contributions: '0.05', campaign: null},
-    {
-      ...base, product_code: name: 'Préstamo Rápido', description: `${DEMO_NOTE}. Plazo corto, tramitación simplificada.`,
-      annual_nominal_rate: '0.18', minimum_principal: '500.00', maximum_principal: '10000.00', minimum_installments: 1, maximum_installments: 6,
-      repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'PERIODIC_PRORATA',
-      late_interest: { enabled: true, annual_nominal_rate: '0.24', grace_days: 3, allow_concurrent_ordinary_interest: false },
-      fees: [{ code: 'GASTO_FIJO', name: 'Gasto fijo de trámite (demostración)', kind: 'FIXED', value: '100.00', base: 'PRINCIPAL', timing: 'DEDUCTED_AT_DISBURSEMENT', enabled: true }],
-      max_active_loans_per_member: 1, guarantee_pct_of_contributions: '0.05', campaign: null},
-    {
-      ...base, product_code: name: `Préstamo aportaciones ${year}`, description: `${DEMO_NOTE}. Pago único al vencimiento de la campaña.`,
-      annual_nominal_rate: '0.12', minimum_principal: '1000.00', maximum_principal: '30000.00', minimum_installments: 1, maximum_installments: 1,
-      repayment_frequency: 'SINGLE', amortization_method: 'BULLET', interest_basis: 'ACT_365_FIXED',
-      late_interest: { enabled: true, annual_nominal_rate: '0.18', grace_days: 0, allow_concurrent_ordinary_interest: false },
-      fees: [], max_active_loans_per_member: 1, guarantee_pct_of_contributions: '0.05',
-      campaign: { year, applications_open: `${year}-10-01`, applications_close: `${year}-12-01`, final_due_date: `${year}-12-15` }}];
+      ...base, product_code: 'NORMAL', name: 'Préstamo General', description: `${DEMO_NOTE}. Interés mensual sobre saldo, 8 % socios, 10 % no socios.`,
+      annual_nominal_rate: '0.08', minimum_principal: '1000.00', maximum_principal: '50000.00', minimum_installments: 1, maximum_installments: 24,
+      repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
+      late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
+      fees: [],
+      max_active_loans_per_member: 2, guarantee_pct_of_contributions: '0.05', campaign: null}];
 }
 
 /** Borradores incompletos para `--empty`: sin tasa ni límites, no se pueden activar. */

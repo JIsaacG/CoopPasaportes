@@ -80,8 +80,8 @@ export async function seedDatabase(where: DataStore | SeedTarget, opts: SeedOpti
   setDay(addDays(today, -60));
   // Una cuenta por tipo de préstamo (lo disponible para prestar) y una aparte para las aportaciones de los afiliados.
   const cuentas = [
-    ['NORMAL', 'Préstamo Normal', 'BANCO', '100000.00'], ['Préstamo Rápido', 'BANCO', '30000.00'],
-    ['Préstamo aportaciones', 'BANCO', '50000.00'], ['APORTACIONES', 'Aportaciones de afiliados', 'CAJA', '0.00']] as const;
+    ['NORMAL', 'Préstamo Normal', 'BANCO', '100000.00'],
+    ['APORTACIONES', 'Aportaciones de afiliados', 'CAJA', '0.00']] as const;
   const accounts: Record<string, TreasuryAccount> = {};
   for (const [code, name, kind, opening] of cuentas) {
     accounts[code] = await run('account.create', { code, name, kind, opening_balance: demo ? opening : '0.00' }, createAccount) as TreasuryAccount;

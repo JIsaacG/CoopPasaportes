@@ -19,13 +19,10 @@ export function getSavings(ctx: ReadCtx, memberId: string) {
   const member = ctx.repo.member(memberId);
   const moves = sortMoves(ctx.repo.savings(memberId).moves);
   let regular = '0.00';
-  let aportaciones = '0.00';
   const rows = moves.map((m) => {
     if (m.kind === 'APORTE' || m.kind === 'DIVIDENDO') regular = add(regular, m.amount);
     else if (m.kind === 'RETIRO') regular = sub(regular, m.amount);
-    else if (m.kind === ) aportaciones = add(aportaciones, m.amount);
-    else aportaciones = sub(aportaciones, m.amount);
-    return { ...m, balance: regular, aportaciones_balance: aportaciones };
+    return { ...m, balance: regular };
   });
   const start = lastClosingEnd(ctx);
   const rate = rulesOf(ctx.repo).dividend_monthly_rate;
@@ -48,21 +45,20 @@ function move(ctx: CommandCtx, memberId: string, m: Pick<SavingsMove, 'date' | '
 }
 
 /** Retiro parcial autorizado (de aportaciones o del aportaciones). */
-export function withdrawSavings(ctx: CommandCtx, a: { member_id: string; kind: 'RETIRO' | ; amount: string; date: string; account_id: string; reason: string }): HandlerOutput<SavingsMove> {
+export function withdrawSavings(ctx: CommandCtx, a: { member_id: string; kind: 'RETIRO'; amount: string; date: string; account_id: string; reason: string }): HandlerOutput<SavingsMove> {
   const { repo } = ctx;
-  assertProductScope(ctx.actor, a.kind === 'RETIRO' ? MOVEMENT_PRODUCT.CONTRIBUTION : MOVEMENT_PRODUCT.aportaciones, 'registrar retiros');
+  assertProductScope(ctx.actor, MOVEMENT_PRODUCT.CONTRIBUTION, 'registrar retiros');
   const member = repo.member(a.member_id);
   if (a.date > ctx.today) throw unprocessable('FUTURE_DATE', 'La fecha no puede ser futura', { date: 'Fecha futura' });
   const b = savingsBalances(repo.savings(member.id).moves);
-  const available = a.kind === 'RETIRO' ? b.regular : b.aportaciones;
-  if (gt(a.amount, available)) throw unprocessable('INSUFFICIENT_SAVINGS', `Solo hay ${available} disponibles`, { amount: `Máximo ${available}` });
+  if (gt(a.amount, b.regular)) throw unprocessable('INSUFFICIENT_SAVINGS', `Solo hay ${b.regular} disponibles`, { amount: `Máximo ${b.regular}` });
   const account = repo.account(a.account_id);
-  assertProductAccount(ctx.actor, repo.settings(), [a.kind === 'RETIRO' ? MOVEMENT_PRODUCT.CONTRIBUTION : MOVEMENT_PRODUCT.aportaciones], account.id, 'pagar este retiro');
+  assertProductAccount(ctx.actor, repo.settings(), [MOVEMENT_PRODUCT.CONTRIBUTION], account.id, 'pagar este retiro');
   if (gt(a.amount, account.balance)) throw unprocessable('INSUFFICIENT_FUNDS', `La cuenta ${account.name} tiene ${account.balance}`);
-  const m = move(ctx, member.id, { date: a.date, kind: a.kind, amount: a.amount, note: a.reason, ref: a.kind === 'RETIRO' ? 'Retiro parcial' : 'Retiro de aportaciones' });
+  const m = move(ctx, member.id, { date: a.date, kind: 'RETIRO', amount: a.amount, note: a.reason, ref: 'Retiro parcial' });
   repo.addSavingsMoves(member.id, [m]);
   repo.saveAccount({ ...account, balance: sub(account.balance, a.amount) });
-  ctx.entry(a.date, `${m.ref} ${member.code}`, [dr(a.kind === 'RETIRO' ? ACC.APORTACIONES : ACC.aportaciones, a.amount), cr(ACC.treasury(account.code), a.amount)]);
+  ctx.entry(a.date, `${m.ref} ${member.code}`, [dr(ACC.APORTACIONES, a.amount), cr(ACC.treasury(account.code), a.amount)]);
   return { data: m, type: 'savings.withdrawn', audit: [{ action: 'savings.withdraw', entity: 'member', entity_id: member.id, detail: { member_id: member.id, kind: a.kind, amount: m2(a.amount), reason: a.reason } }] };
 }
 
@@ -70,10 +66,9 @@ export function withdrawSavings(ctx: CommandCtx, a: { member_id: string; kind: '
  * Liquidación del socio que se retira (como la carta de Gabriel Figueroa, dic-2023): se le reconoce el interés del período
  * en curso a la tasa diaria (sin ajuste), se paga todo su ahorro y queda RETIRADO.
  */
-export function liquidateMember(ctx: CommandCtx, a: { member_id: string; date: string; account_id: string; reason: string }): HandlerOutput<{ member: Member; interest: string; total: string; aportaciones: string }> {
+export function liquidateMember(ctx: CommandCtx, a: { member_id: string; date: string; account_id: string; reason: string }): HandlerOutput<{ member: Member; interest: string; total: string }> {
   const { repo } = ctx;
   assertProductScope(ctx.actor, MOVEMENT_PRODUCT.CONTRIBUTION, 'liquidar socios');
-  assertProductScope(ctx.actor, MOVEMENT_PRODUCT.aportaciones, 'liquidar socios');
   const member = repo.member(a.member_id);
   if (member.status === 'RETIRADO') throw conflict('ALREADY_RETIRED', 'El socio ya está retirado');
   if (a.date > ctx.today) throw unprocessable('FUTURE_DATE', 'La fecha no puede ser futura', { date: 'Fecha futura' });
@@ -88,19 +83,17 @@ export function liquidateMember(ctx: CommandCtx, a: { member_id: string; date: s
   const b = savingsBalances(moves);
   const total = add(b.regular, interest);
   const account = repo.account(a.account_id);
-  const cash = add(total, b.aportaciones);
-  if (gt(cash, account.balance)) throw unprocessable('INSUFFICIENT_FUNDS', `La cuenta ${account.name} tiene ${account.balance} y se necesitan ${cash}`);
+  if (gt(total, account.balance)) throw unprocessable('INSUFFICIENT_FUNDS', `La cuenta ${account.name} tiene ${account.balance} y se necesitan ${total}`);
   const out: SavingsMove[] = [];
   if (gt(interest, ZERO)) out.push(move(ctx, member.id, { date: a.date, kind: 'DIVIDENDO', amount: interest, note: `Interés del ${start} al ${a.date} a ${Number(rate) * 100} % mensual (diario)`, ref: 'Liquidación' }));
   if (gt(total, ZERO)) out.push(move(ctx, member.id, { date: a.date, kind: 'RETIRO', amount: total, note: `Liquidación: ${a.reason}`, ref: 'Liquidación' }));
-  if (gt(b.aportaciones, ZERO)) out.push(move(ctx, member.id, { date: a.date, kind: amount: b.aportaciones, note: 'Liquidación', ref: 'Liquidación' }));
   repo.addSavingsMoves(member.id, out);
-  repo.saveAccount({ ...account, balance: sub(account.balance, cash) });
+  repo.saveAccount({ ...account, balance: sub(account.balance, total) });
   ctx.entry(a.date, `Liquidación de ${member.code}`, [
-    dr(ACC.APORTACIONES, b.regular), dr(ACC.RESULTADOS, interest, 'Interés del período en curso'), dr(ACC.aportaciones, b.aportaciones), cr(ACC.treasury(account.code), cash)]);
+    dr(ACC.APORTACIONES, b.regular), dr(ACC.RESULTADOS, interest, 'Interés del período en curso'), cr(ACC.treasury(account.code), total)]);
   const next: Member = { ...member, status: 'RETIRADO', status_reason: a.reason, updated_at: ctx.now, revision: member.revision + 1 };
   repo.saveMember(next);
   return {
-    data: { member: next, interest, total, aportaciones: b.aportaciones }, type: 'member.liquidated',
-    audit: [{ action: 'member.liquidate', entity: 'member', entity_id: member.id, detail: { member_id: member.id, interest, total, aportaciones: b.aportaciones, reason: a.reason } }]};
+    data: { member: next, interest, total }, type: 'member.liquidated',
+    audit: [{ action: 'member.liquidate', entity: 'member', entity_id: member.id, detail: { member_id: member.id, interest, total, reason: a.reason } }]};
 }

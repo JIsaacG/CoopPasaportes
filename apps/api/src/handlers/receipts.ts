@@ -64,7 +64,7 @@ export function createReceipt(ctx: CommandCtx, i: Omit<ReceiptInput, 'idempotenc
   const loans = new Map<string, LoanRec>();
   const journal: JournalLine[] = [];
   const accrualEntries: { loan: LoanRec; interest: string; late: string }[] = [];
-  let contributions = ZERO, aportaciones = ZERO, coopInterest = ZERO, coopPaid = ZERO;
+  let contributions = ZERO, coopInterest = ZERO, coopPaid = ZERO;
   const forcedPeriods: { loan: string; period: number }[] = [];
   let capital = ZERO, interest = ZERO, late = ZERO, fees = ZERO, surplus = ZERO;
   const savingsMoves: { kind: SavingsMove['kind']; amount: string }[] = [];
@@ -72,12 +72,11 @@ export function createReceipt(ctx: CommandCtx, i: Omit<ReceiptInput, 'idempotenc
   let generalTaken = false;
 
   // Una cuenta por producto recibe el dinero solo en la cuenta asignada a ese producto.
-  const lineProducts = i.lines.map((line) => (line.type === 'CONTRIBUTION' ? MOVEMENT_PRODUCT.CONTRIBUTION : line.type === ? MOVEMENT_PRODUCT.aportaciones : repo.loan(line.loan_id).product_code));
+  const lineProducts = i.lines.map((line) => (line.type === 'CONTRIBUTION' ? MOVEMENT_PRODUCT.CONTRIBUTION : repo.loan(line.loan_id).product_code));
   assertProductAccount(ctx.actor, repo.settings(), lineProducts, account.id, 'recibir el dinero de este cobro');
   i.lines.forEach((line, idx) => {
     const field = `lines.${idx}.amount`;
     if (line.type === 'CONTRIBUTION') assertProductScope(ctx.actor, MOVEMENT_PRODUCT.CONTRIBUTION, 'cobrar aportaciones');
-    else if (line.type === ) assertProductScope(ctx.actor, MOVEMENT_PRODUCT.aportaciones, 'recibir depósitos');
     else assertProductScope(ctx.actor, (loans.get(line.loan_id) ?? repo.loan(line.loan_id)).product_code, 'cobrar préstamos');
     if (line.type === 'CONTRIBUTION') {
       // Cuenta general: una sola aportación por mes y sin aportes adicionales. Sin obligación indicada, es la del mes del recibo.
@@ -101,12 +100,6 @@ export function createReceipt(ctx: CommandCtx, i: Omit<ReceiptInput, 'idempotenc
       }
       contributions = add(contributions, line.amount);
       savingsMoves.push({ kind: 'APORTE', amount: m2(line.amount) });
-      return;
-    }
-    if (line.type === ) {
-      allocations.push({ component: amount: m2(line.amount) });
-      aportaciones = add(aportaciones, line.amount);
-      savingsMoves.push({ kind: amount: m2(line.amount) });
       return;
     }
     let loan = loans.get(line.loan_id) ?? repo.loan(line.loan_id);
@@ -171,9 +164,9 @@ export function createReceipt(ctx: CommandCtx, i: Omit<ReceiptInput, 'idempotenc
   if (gt(coopInterest, ZERO)) ctx.entry(i.business_date, 'Interés del período (préstamos coopasaportes)', [dr(ACC.CARTERA, coopInterest, 'Interés capitalizado'), cr(ACC.INGRESO_INT, coopInterest)]);
   // Interés que deja de causarse (con la regla del mes en curso ya no ocurre: solo si un pago cayera antes de filas guardadas).
   if (gt(ZERO, coopInterest)) { const back = sub(ZERO, coopInterest); ctx.entry(i.business_date, 'Interés recalculado (préstamos coopasaportes)', [dr(ACC.INGRESO_INT, back, 'Interés que ya no se causa'), cr(ACC.CARTERA, back, 'Interés capitalizado')]); }
-  const total = add(contributions, aportaciones, capital, interest, late, fees, coopPaid, surplus);
+  const total = add(contributions, capital, interest, late, fees, coopPaid, surplus);
   journal.push(dr(ACC.treasury(account.code), total, 'Cobro'));
-  journal.push(cr(ACC.APORTACIONES, contributions, 'Aportaciones'), cr(ACC.aportaciones, aportaciones, 'aportaciones'), cr(ACC.CARTERA, add(capital, coopPaid), 'Pago a préstamo'), cr(ACC.INT_COBRAR, interest, 'Interés'), cr(ACC.MORA_COBRAR, late, ), cr(ACC.INGRESO_GASTOS, fees, 'Gastos administrativos'), cr(ACC.INGRESO_SOBRANTES, surplus, 'Sobrante de pago (a favor de la cooperativa)'));
+  journal.push(cr(ACC.APORTACIONES, contributions, 'Aportaciones'), cr(ACC.CARTERA, add(capital, coopPaid), 'Pago a préstamo'), cr(ACC.INT_COBRAR, interest, 'Interés'), cr(ACC.MORA_COBRAR, late, 'Mora'), cr(ACC.INGRESO_GASTOS, fees, 'Gastos administrativos'), cr(ACC.INGRESO_SOBRANTES, surplus, 'Sobrante de pago (a favor de la cooperativa)'));
   const year = ctx.today.slice(0, 4);
   const folio = `REC-${year}-${String(repo.nextFolio(year)).padStart(6, '0')}`;
   const entry = ctx.entry(i.business_date, `Recibo ${folio} - ${member.code}`, journal);
@@ -316,7 +309,7 @@ export function listReceipts(ctx: ReadCtx, q: { member_id?: string | undefined; 
 }
 
 export interface ReceiptDocRow {
-  kind: 'CONTRIBUTION' | | 'LOAN';
+  kind: 'CONTRIBUTION' | 'LOAN';
   amount: string;
   /** Aportación: el mes (AAAA-MM). */
   period?: string;
@@ -383,7 +376,6 @@ function documentOf(repo: ReadCtx['repo'], r: ReceiptRec): Pick<ReceiptDocument,
   const obligations = r.allocations.some((a) => a.obligation_id) ? repo.allObligations() : [];
   for (const a of r.allocations) {
     if (a.component === 'CONTRIBUTION') rows.push({ kind: 'CONTRIBUTION', amount: a.amount, period: (a.obligation_id ? obligations.find((o) => o.id === a.obligation_id)?.period : undefined) ?? r.business_date.slice(0, 7) });
-    else if (a.component === ) rows.push({ kind: amount: a.amount });
   }
   // Un pago es posterior a este recibo si su folio es mayor (los folios avanzan); los del libro anterior cuentan siempre.
   const later = (ref: string): boolean => /^REC-/.test(ref) && ref > r.folio;

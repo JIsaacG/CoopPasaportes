@@ -29,7 +29,6 @@ export function dashboard(ctx: ReadCtx) {
   const savings = repo.allSavings().map((a) => savingsBalances(a.moves, today));
   // Una cuenta por producto ve solo el ahorro de su área: aportaciones con la Cuenta General, aportaciones con aportaciones.
   const seesRegular = inProductScope(ctx.actor, 'NORMAL');
-  const seesaportaciones = inProductScope(ctx.actor, );
   const pendingPrev = repo.allObligations().filter((o) => o.period < period && gt(o.expected, o.paid));
   // Pagos que reportaron los socios desde su portal y esperan verificación (solo los de los productos que opera la cuenta).
   const reportsPending = repo.paymentReports().filter((r) => !r.decision && inProductScope(ctx.actor, r.product_code));
@@ -61,8 +60,8 @@ export function dashboard(ctx: ReadCtx) {
       CREDITO: reportsPending.filter((r) => paymentReportGroup(r.kind) === 'CREDITO').length,
       AHORRO: reportsPending.filter((r) => paymentReportGroup(r.kind) === 'AHORRO').length},
     savings: {
-      regular: seesRegular ? add(...savings.map((b) => b.regular)) : ZERO, aportaciones: seesaportaciones ? add(...savings.map((b) => b.aportaciones)) : ZERO,
-      accounts: savings.filter((b) => (seesRegular && gt(b.regular, ZERO)) || (seesaportaciones && gt(b.aportaciones, ZERO))).length},
+      regular: seesRegular ? add(...savings.map((b) => b.regular)) : ZERO,
+      accounts: savings.filter((b) => seesRegular && gt(b.regular, ZERO)).length},
     users_active: repo.users().filter((u) => u.active && u.role !== 'SOCIO').length,
     treasury: { accounts: accounts.map((a) => ({ id: a.id, code: a.code, name: a.name, kind: a.kind, balance: a.balance })), total: add(...accounts.map((a) => a.balance)) },
     alerts};

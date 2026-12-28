@@ -34,7 +34,7 @@ const TEXT = {
     help: 'Aportación de', submit: 'Registrar la aportación', done: 'La aportación quedó registrada', sheet: 'Recibo de aportación', again: 'Registrar otra aportación'}};
 
 interface Line {
-  key: string; type: 'CONTRIBUTION' | 'LOAN' | ; ref: string; title: string; sub: string;
+  key: string; type: 'CONTRIBUTION' | 'LOAN'; ref: string; title: string; sub: string;
   amount: string; checked: boolean; max: string;
 }
 
@@ -92,7 +92,6 @@ function savingsLines(p: MemberProfile, today: string): Line[] {
     if (!obligations.some((o) => o.period === period) && !generalDone(p, period)) {
       out.push({ key: 'general', type: 'CONTRIBUTION', ref: '', title: `Aportación general de ${periodLabel(period)}`, sub: 'La aportación sugerida es de L 500 al mes.', amount: '500.00', checked: false, max: '0' });
     }
-    out.push({ key: type: ref: '', title: 'aportaciones', sub: 'Se guarda aparte de la cuenta general.', amount: '', checked: false, max: '0' });
   }
   return out;
 }
@@ -100,7 +99,6 @@ function savingsLines(p: MemberProfile, today: string): Line[] {
 /** Producto de cada renglón: la aportación es de la cuenta general; el aportaciones, del suyo; la cuota, del préstamo. */
 function lineProduct(l: Line, p: MemberProfile | null | undefined): ProductCode {
   if (l.type === 'CONTRIBUTION') return MOVEMENT_PRODUCT.CONTRIBUTION;
-  if (l.type === ) return MOVEMENT_PRODUCT.aportaciones;
   return (p?.loans ?? []).find((x: LoanView) => x.id === l.ref)?.product_code ?? 'NORMAL';
 }
 
@@ -155,12 +153,7 @@ export function Collections({ initialMember, mode = 'PAGO' }: { initialMember?: 
   const scopeProducts = [...new Set((lines.some((l) => l.checked) ? lines.filter((l) => l.checked) : lines).map((l) => lineProduct(l, profile.data)))];
   const scopeKey = scopeProducts.sort().join(',');
   const accs = useMemo(() => accountsFor((accounts.data ?? []).filter((a) => a.active), scopeProducts), [accounts.data, scopeKey]);
-  // El aportaciones entra siempre a su propia cuenta, y la aportación general nunca entra ahí.
-  const navAcc = useMemo(() => (mode === 'APORTACION' ? accs.find((a) => /NAVIDE/i.test(`${a.code} ${a.name}`)) : undefined), [accs, mode]);
-  // Solo aportaciones (administrador de aportaciones): su cuenta es la única posible, marque o no el renglón.
-  const navOnly = lines.length > 0 && lines.every((l) => l.type === );
-  const navPicked = navOnly || lines.some((l) => l.checked && l.type === );
-  const accChoices = useMemo(() => (!navAcc ? accs : navPicked ? [navAcc] : accs.filter((a) => a.id !== navAcc.id)), [accs, navAcc, navPicked]);
+  const accChoices = accs;
   useEffect(() => {
     if (accChoices.length && !accChoices.some((a) => a.id === accountId)) setAccountId((accChoices.find((a) => a.kind === 'CAJA') ?? accChoices[0])?.id ?? '');
   }, [accChoices, accountId]);
@@ -177,9 +170,7 @@ export function Collections({ initialMember, mode = 'PAGO' }: { initialMember?: 
   const customDate = date !== todayIso();
   const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const pickLoan = (key: string) => setLines((ls) => ls.map((l) => ({ ...l, checked: l.key === key })));
-  // Un recibo entra a una sola cuenta: con cuenta navideña aparte, el aportaciones y la aportación general van en recibos distintos.
-  const toggleSaving = (line: Line, checked: boolean) => setLines((ls) => ls.map((l) => (l.key === line.key ? { ...l, checked }
-    : checked && navAcc && (l.type === ) !== (line.type === ) ? { ...l, checked: false } : l)));
+  const toggleSaving = (line: Line, checked: boolean) => setLines((ls) => ls.map((l) => (l.key === line.key ? { ...l, checked } : l)));
 
   function pick(m: Member) { setMember(m); setLines([]); setProof(null); setStep(1); }
   function restart() {
@@ -192,7 +183,6 @@ export function Collections({ initialMember, mode = 'PAGO' }: { initialMember?: 
       member_id: person.id, business_date: date, account_id: accountId, method, external_ref: ref.trim(), ...(needsProof && proof ? { proof_data_url: proof.dataUrl } : {}),
       lines: picked.map((l) => (l.type === 'CONTRIBUTION'
         ? { type: 'CONTRIBUTION' as const, ...(l.ref ? { obligation_id: l.ref } : {}), amount: parseDecimalInput(l.amount) as string }
-        : l.type === ? { type: as const, amount: parseDecimalInput(l.amount) as string }
         : { type: 'LOAN' as const, loan_id: l.ref, amount: parseDecimalInput(l.amount) as string }))};
     // La clave de idempotencia se conserva solo si el contenido es el mismo (reintento tras un corte de red).
     const sig = JSON.stringify({ ...body, proof_data_url: body.proof_data_url ? `${body.proof_data_url.length}:${body.proof_data_url.slice(-40)}` : '' });
@@ -268,11 +258,7 @@ export function Collections({ initialMember, mode = 'PAGO' }: { initialMember?: 
                 options={[{ value: 'EFECTIVO', label: 'Efectivo' }, { value: 'DEPOSITO', label: 'Depósito' }, { value: 'TRANSFERENCIA', label: 'Transferencia' }]} />
               <Async state={accounts}>
                 {() => accChoices.length === 0 ? <Alert tone="warn" title="No hay cuentas">Cree una cuenta de caja o banco en «Más opciones».</Alert>
-                  : navPicked && navAcc ? (
-                    <Alert tone="info" title={`El dinero entra a la cuenta ${cleanName(navAcc.name)}`}>
-                      El aportaciones siempre se guarda en su propia cuenta.{navOnly ? '' : ' Si también paga la aportación general, regístrela en otra aportación.'}
-                    </Alert>
-                  ) : (
+                  : (
                     <ChoiceGroup label="¿En qué cuenta entra el dinero?" value={accountId} onChange={setAccountId}
                       options={accChoices.map((a) => ({ value: a.id, label: cleanName(a.name), sub: label(a.kind) }))} />
                   )}

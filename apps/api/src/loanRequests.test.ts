@@ -118,7 +118,7 @@ describe('peticiones de préstamo desde el portal del socio', () => {
     expect((await post(h, general.token, '/loans', registra(product('NORMAL').id, member.id, req.id, { principal: '9000.00' }))).body.code).toBe('REQUEST_AMOUNT_EXCEEDED');
     expect((await post(h, general.token, '/loans', registra(product('NORMAL').id, otro.id, req.id))).body.code).toBe('REQUEST_OTHER_MEMBER');
     // Gerencia (sin alcance) puede registrar de otro producto, pero no con esta petición.
-    expect((await post(h, admin, '/loans', registra(product().id, member.id, req.id, { principal: '5000.00', installments: 6 }))).body.code).toBe('REQUEST_OTHER_PRODUCT');
+    // Solo hay un producto (NORMAL), así que el caso de otro producto no aplica.
     expect((await h.call(general.token, 'GET', `/loan-requests/${req.id}`)).body.data.status).toBe('PENDIENTE');
   });
 

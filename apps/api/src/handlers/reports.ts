@@ -38,24 +38,23 @@ function resolvePeriod(ctx: ReadCtx, q: { closing_id?: string | undefined; start
 /** Balance resumido a una fecha (activos: efectivo + cartera; pasivo: aportaciones; patrimonio: aportes + utilidades + diferencia). */
 export function balanceAt(repo: Repo, date: string, today: string, official?: OfficialFigures | null) {
   const loans = repo.loans();
-  const regular = add(...loans.filter((l) => l.product_code !== ).map((l) => loanBalanceAt(repo, l, date)));
-  const spin = add(...loans.filter((l) => l.product_code === ).map((l) => loanBalanceAt(repo, l, date)));
-  let aportes = ZERO, retiros = ZERO, dividendos = ZERO, aportaciones = ZERO, socios = 0;
+  const regular = add(...loans.map((l) => loanBalanceAt(repo, l, date)));
+  let aportes = ZERO, retiros = ZERO, dividendos = ZERO, socios = 0;
   for (const acc of repo.allSavings()) {
     const b = savingsBalances(acc.moves, date);
-    aportes = add(aportes, b.aportes); retiros = add(retiros, b.retiros); dividendos = add(dividendos, b.dividendos); aportaciones = add(aportaciones, b.aportaciones);
+    aportes = add(aportes, b.aportes); retiros = add(retiros, b.retiros); dividendos = add(dividendos, b.dividendos);
     if (gt(b.regular, '0.99')) socios += 1;
   }
   const treasury = date >= today ? add(...repo.accounts().map((a) => a.balance)) : null;
   const efectivo = official?.efectivo_bancos ?? treasury;
   const capital = sub(aportes, retiros);
-  const activos = efectivo === null ? null : add(efectivo, regular, spin);
-  const patrimonio = activos === null ? null : sub(activos, aportaciones);
+  const activos = efectivo === null ? null : add(efectivo, regular);
+  const patrimonio = activos === null ? null : sub(activos, ZERO);
   const noIdent = patrimonio === null ? null : sub(patrimonio, add(capital, dividendos));
   return {
     date, socios_con_saldo: socios,
-    activos: { efectivo, efectivo_fuente: official?.efectivo_bancos ? 'informe oficial' : treasury !== null ? 'caja y bancos del sistema' : null, cartera_regular: regular, cartera_general: spin, total: activos },
-    pasivos: { ahorro_aportaciones: aportaciones },
+    activos: { efectivo, efectivo_fuente: official?.efectivo_bancos ? 'informe oficial' : treasury !== null ? 'caja y bancos del sistema' : null, cartera_regular: regular, total: activos },
+    pasivos: {},
     patrimonio: { capital_social: capital, aportes_brutos: aportes, retiros, utilidades_capitalizadas: dividendos, no_identificados: noIdent, total: patrimonio }};
 }
 
@@ -70,19 +69,18 @@ export function annualReport(ctx: ReadCtx, q: { closing_id?: string | undefined;
   // Los sobrantes de pago (lo pagado de más al cancelar un préstamo) son ingreso de la cooperativa: van entre los otros ingresos.
   const surpluses = surplusIncome(repo, p.start, p.end);
   const other = [...(p.closing?.income.other ?? []), ...(gt(surpluses, ZERO) ? [{ name: 'Sobrantes de pago', amount: surpluses }] : [])];
-  const spin = p.closing ? p.closing.income.general : inc.general;
   const expenses = p.closing?.expenses ?? [];
-  const totalIncome = add(inc.regular, spin, ...other.map((o) => o.amount));
+  const totalIncome = add(inc.regular, ...other.map((o) => o.amount));
   const totalExpenses = add(...expenses.map((e) => e.amount));
   const utility = sub(totalIncome, totalExpenses);
   const resultados = {
     base: inc.basis, ingresos_prestamos_causado: inc.regular_accrued, ingresos_prestamos_cobrado: inc.regular_collected,
-    ingresos_prestamos: inc.regular, ingresos_general: spin, otros: other, total_ingresos: totalIncome, gastos: expenses, total_gastos: totalExpenses, utilidad: utility,
+    ingresos_prestamos: inc.regular, otros: other, total_ingresos: totalIncome, gastos: expenses, total_gastos: totalExpenses, utilidad: utility,
     dividendos: p.closing?.distributed ?? null, excedente: p.closing ? sub(utility, p.closing.distributed) : null,
-    official: off ? { ingresos_prestamos: off.ingresos_prestamos ?? null, ingresos_general: off.ingresos_general ?? null, ingresos_otros: off.ingresos_otros ?? null, total_ingresos: off.ingresos_total ?? null, gastos: off.gastos ?? null, dividendos: off.dividendos ?? null, excedente: off.excedente ?? null } : null};
+    official: off ? { ingresos_prestamos: off.ingresos_prestamos ?? null, ingresos_otros: off.ingresos_otros ?? null, total_ingresos: off.ingresos_total ?? null, gastos: off.gastos ?? null, dividendos: off.dividendos ?? null, excedente: off.excedente ?? null } : null};
 
   // 2. Balance general resumido al cierre
-  const balance = { ...balanceAt(repo, p.end, ctx.today, off), official: off ? { efectivo_bancos: off.efectivo_bancos ?? null, cartera: off.cartera ?? null, cartera_general: off.cartera_general ?? null, capital_social: off.capital_social ?? null, patrimonio: off.patrimonio ?? null, no_identificados: off.no_identificados ?? null } : null };
+  const balance = { ...balanceAt(repo, p.end, ctx.today, off), official: off ? { efectivo_bancos: off.efectivo_bancos ?? null, cartera: off.cartera ?? null, capital_social: off.capital_social ?? null, patrimonio: off.patrimonio ?? null, no_identificados: off.no_identificados ?? null } : null };
 
   // 3. Cartera de clientes al cierre (saldo por deudor) e ingresos por cliente en el período
   const byBorrower = new Map<string, { member_id: string; member_code: string; name: string; kind: string; loans: number; balance: string; interest: string; accrued: string; collected: string }>();
@@ -96,11 +94,10 @@ export function annualReport(ctx: ReadCtx, q: { closing_id?: string | undefined;
     return r;
   };
   for (const l of repo.loans()) {
-    if (l.product_code === ) continue;
     const b = loanBalanceAt(repo, l, p.end);
     if (gt(b, '0.004')) { const r = touch(l.member_id); r.loans += 1; r.balance = add(r.balance, b); }
   }
-  for (const x of inc.by_loan) if (x.product_code !== ) { const r = touch(x.member_id); r.interest = add(r.interest, x.interest); r.accrued = add(r.accrued, x.accrued); r.collected = add(r.collected, x.collected); }
+  for (const x of inc.by_loan) { const r = touch(x.member_id); r.interest = add(r.interest, x.interest); r.accrued = add(r.accrued, x.accrued); r.collected = add(r.collected, x.collected); }
   const all = [...byBorrower.values()].sort((a, b) => a.name.localeCompare(b.name));
   const cartera = all.filter((r) => gt(r.balance, ZERO));
   const ingresos = all.filter((r) => gt(r.interest, ZERO));
@@ -132,7 +129,7 @@ export function annualReport(ctx: ReadCtx, q: { closing_id?: string | undefined;
     return {
       member_id: acc.member_id, member_code: m?.code ?? '', name: m ? name(m) : '', status: m?.status ?? '',
       aportes_puros_acumulados: sub(after.aportes, after.retiros), capital_inicio: before.regular, aportes_periodo: sum('APORTE'), retiros_periodo: sum('RETIRO'),
-      dividendos_periodo: sum('DIVIDENDO'), capital_total: after.regular, aportaciones: after.aportaciones};
+      dividendos_periodo: sum('DIVIDENDO'), capital_total: after.regular};
   }).filter((r) => gt(r.capital_total, ZERO) || gt(r.aportes_periodo, ZERO) || gt(r.retiros_periodo, ZERO)).sort((a, b) => a.member_code.localeCompare(b.member_code));
 
   // 6. Socios
@@ -155,10 +152,9 @@ export function annualReport(ctx: ReadCtx, q: { closing_id?: string | undefined;
  * GENERAL = aportación general (APORTE). Sale de la cuenta de ahorro de cada socio (importados o por recibo; un recibo anulado
  * ya no tiene su movimiento). El mes es el de la fecha en que entró el dinero. Los retiros no se restan: es un reporte de ingresos.
  */
-export function contributionIncome(ctx: ReadCtx, q: { fund: 'GENERAL' | ; year: number; from?: number | undefined; to?: number | undefined }) {
-  const aportaciones = q.fund === ;
-  assertProductScope(ctx.actor, aportaciones ? MOVEMENT_PRODUCT.aportaciones : MOVEMENT_PRODUCT.CONTRIBUTION, aportaciones ? 'ver las aportaciones al aportaciones' : 'ver los ingresos por aportaciones');
-  const kind = aportaciones ? : 'APORTE';
+export function contributionIncome(ctx: ReadCtx, q: { fund: 'GENERAL'; year: number; from?: number | undefined; to?: number | undefined }) {
+  assertProductScope(ctx.actor, MOVEMENT_PRODUCT.CONTRIBUTION, 'ver los ingresos por aportaciones');
+  const kind = 'APORTE' as const;
   const from = q.from ?? 1, to = q.to ?? 12;
   if (from > to) throw unprocessable('INVALID_MONTH_RANGE', 'El mes inicial no puede ser posterior al mes final', { from: 'Posterior al mes final' });
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -192,7 +188,7 @@ export function contributionIncome(ctx: ReadCtx, q: { fund: 'GENERAL' | ; year: 
 }
 
 /** Productos de cada reporte: General (préstamo general y reestructura por mora), aportaciones y General. */
-export const PLACED_AREAS: Record<'general' | | 'spin-off', ProductCode[]> = { general: ['NORMAL'], aportaciones: [], 'spin-off': [] };
+export const PLACED_AREAS: Record<'general', ProductCode[]> = { general: ['NORMAL'] };
 
 /**
  * Préstamos colocados de un año (o un tramo de meses): cada préstamo desembolsado con su fecha, deudor, número, plazo y monto,
@@ -279,106 +275,8 @@ export function loanInterest(ctx: ReadCtx, q: { area: keyof typeof PLACED_AREAS;
       loans: loans.length, active_loans: loans.filter((l) => l.status === 'DESEMBOLSADO').length, members: new Set(loans.map((l) => l.member_id)).size}};
 }
 
-/** Reparte `total` centavos en proporción a `weights` por residuo mayor (en un empate, el primero): la suma es exacta. */
-function splitCents(total: number, weights: number[]): number[] {
-  const sum = weights.reduce((a, w) => a + w, 0);
-  if (sum <= 0) return weights.map(() => 0);
-  const exact = weights.map((w) => dec(total).times(w).div(sum));
-  const parts = exact.map((e) => e.floor().toNumber());
-  let left = total - parts.reduce((a, p) => a + p, 0);
-  const order = exact.map((e, i) => ({ i, rem: e.minus(parts[i] ?? 0).toNumber() })).sort((a, b) => b.rem - a.rem || a.i - b.i);
-  for (const o of order) { if (left <= 0) break; parts[o.i] = (parts[o.i] ?? 0) + 1; left--; }
-  return parts;
-}
 
-/**
- * aportaciones de una persona mes a mes (solo los meses con movimientos) y el interés que generó lo ahorrado en cada mes:
- * su parte del interés (`shareCents`) repartida en centavos según lo ahorrado ese mes, así que suma exacto a su interés.
- * Cada lempira ahorrado gana lo mismo sin importar el mes. Si en algún mes se retiró más de lo depositado, no se reparte (null).
- */
-function monthsOf(moves: { date: string; kind: | ; amount: string }[], shareCents: number) {
-  const byMonth = new Map<string, { deposits: number; deposited: string; withdrawn: string }>();
-  for (const mv of moves) {
-    const k = mv.date.slice(0, 7);
-    const cur = byMonth.get(k) ?? { deposits: 0, deposited: ZERO, withdrawn: ZERO };
-    byMonth.set(k, mv.kind === ? { ...cur, deposits: cur.deposits + 1, deposited: add(cur.deposited, mv.amount) } : { ...cur, withdrawn: add(cur.withdrawn, mv.amount) });
-  }
-  const months = [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, v]) => ({ month, ...v, saved: sub(v.deposited, v.withdrawn) }));
-  const weights = months.map((m) => dec(m.saved).times(100).round().toNumber());
-  const parts = weights.every((w) => w >= 0) ? splitCents(shareCents, weights) : null;
-  return months.map((m, i) => ({ ...m, interest: parts ? m2(dec(parts[i] ?? 0).div(100)) : null }));
-}
 
-/**
- * Reparto del aportaciones de un año (provisional): a cada aportante le corresponde lo que ahorró más una parte de los
- * intereses de los préstamos aportacioness, en proporción a lo que ahorró. Supone que los préstamos vigentes se cancelan a la
- * fecha de hoy (lo que falta según la liquidación del sistema). Se calcula en cada consulta, así que refleja cada pago registrado.
- * Ahorro = depósitos aportacioness del año menos retiros aportacioness del año. Interés de cada préstamo = lo pagado (capital, interés,
- * cargos y mora) + lo que falta para cancelar − lo prestado. El reparto se hace en centavos y suma exacto al total.
- * De cada aportante da también sus depósitos y retiros (`moves`) y su ahorro mes a mes con el interés de cada mes (`months`),
- * para la rendición de cuentas que se entrega con el reparto.
- */
-export function aportacionesDistribution(ctx: ReadCtx, q: { year: number }) {
-  assertProductScope(ctx.actor, MOVEMENT_PRODUCT.aportaciones, 'ver el reparto del aportaciones');
-  const { repo } = ctx;
-  const y = String(q.year);
-  const members = new Map(repo.members().map((m) => [m.id, m]));
-  const years = new Set<number>([Number(ctx.today.slice(0, 4))]);
-
-  const folios = new Map(repo.receipts().map((r) => [r.id, r.folio]));
-  type Move = { date: string; kind: | ; amount: string; folio: string | null };
-  const saved = new Map<string, { amount: string; deposits: number; moves: Move[] }>();
-  for (const acc of repo.allSavings()) {
-    for (const mv of acc.moves) {
-      if (mv.kind !== && mv.kind !== ) continue;
-      years.add(Number(mv.date.slice(0, 4)));
-      if (mv.date.slice(0, 4) !== y) continue;
-      const cur = saved.get(acc.member_id) ?? { amount: ZERO, deposits: 0, moves: [] };
-      cur.moves.push({ date: mv.date, kind: mv.kind, amount: mv.amount, folio: mv.receipt_id ? folios.get(mv.receipt_id) ?? null : null });
-      saved.set(acc.member_id, mv.kind === ? { ...cur, amount: add(cur.amount, mv.amount), deposits: cur.deposits + 1 } : { ...cur, amount: sub(cur.amount, mv.amount) });
-    }
-  }
-
-  const loans = loanInterestRows(ctx, [], y, years);
-
-  const totalSaved = add(...[...saved.values()].map((s) => s.amount).filter((a) => gt(a, ZERO)));
-  const interest = add(...loans.map((l) => l.interest));
-  const due = add(...loans.map((l) => l.due));
-  // Reparto en centavos por residuo mayor: la suma de las partes es exactamente el interés total.
-  const cents = (v: string) => dec(v).times(100).round().toNumber();
-  const iC = cents(interest), sC = cents(totalSaved);
-  const savers = [...saved.entries()].filter(([, s]) => gt(s.amount, ZERO)).map(([id, s]) => {
-    const m = members.get(id);
-    const exact = sC > 0 ? dec(iC).times(cents(s.amount)).div(sC) : dec(0);
-    const floor = exact.floor().toNumber();
-    return { member_id: id, member_code: m?.code ?? '', member_name: m ? name(m) : '', saved: s.amount, deposits: s.deposits, moves: s.moves, share: floor, rem: exact.minus(floor).toNumber() };
-  });
-  let left = sC > 0 ? iC - savers.reduce((a, x) => a + x.share, 0) : 0;
-  for (const x of [...savers].sort((a, b) => b.rem - a.rem || a.member_id.localeCompare(b.member_id))) { if (left <= 0) break; x.share++; left--; }
-  const rows = savers.map((x) => {
-    const share = m2(dec(x.share).div(100));
-    return {
-      member_id: x.member_id, member_code: x.member_code, member_name: x.member_name, saved: x.saved, deposits: x.deposits,
-      pct: sC > 0 ? dec(cents(x.saved)).times(100).div(sC).toFixed(2) : '0.00', interest: share, total: add(x.saved, share),
-      months: monthsOf(x.moves, x.share),
-      moves: [...x.moves].sort((a, b) => a.date.localeCompare(b.date) || (a.folio ?? '').localeCompare(b.folio ?? ''))};
-  }).sort((a, b) => dec(b.saved).cmp(a.saved) || a.member_name.localeCompare(b.member_name, 'es'));
-
-  // Cuenta de donde salieron los préstamos: si es una sola, su saldo + lo que falta cobrar debe dar el total a repartir.
-  const accIds = [...new Set(loans.map((l) => l.account_id).filter((x): x is string => !!x))];
-  const acc = accIds.length === 1 ? repo.accounts().find((a) => a.id === accIds[0]) ?? null : null;
-  const pot = add(totalSaved, interest);
-  return {
-    year: q.year, as_of: ctx.today, years: [...years].sort((a, b) => b - a),
-    totals: {
-      saved: totalSaved, interest, pot, due, paid: add(...loans.map((l) => l.paid)), principal: add(...loans.map((l) => l.principal)),
-      savers: rows.length, deposits: rows.reduce((a, r) => a + r.deposits, 0), loans: loans.length, active_loans: loans.filter((l) => l.status === 'DESEMBOLSADO').length,
-      rate_pct: gt(totalSaved, ZERO) ? dec(interest).times(100).div(totalSaved).toFixed(2) : '0.00',
-      per_thousand: gt(totalSaved, ZERO) ? m2(dec(interest).times(1000).div(totalSaved)) : ZERO},
-    account: acc ? { code: acc.code, name: acc.name, balance: acc.balance, matches: add(acc.balance, due) === pot } : null,
-    savers: rows,
-    loans: loans.map(({ account_id: _a, ...l }) => l)};
-}
 
 /** Evolución año a año (un punto por cierre de período), sistema frente a cifras oficiales. */
 export function evolution(ctx: ReadCtx) {
@@ -402,9 +300,4 @@ export function evolution(ctx: ReadCtx) {
   return { points, income_history: history, years: [...new Set(repo.loans().flatMap((l) => (l.disbursement_date ? [Number(l.disbursement_date.slice(0, 4))] : [])))].sort() };
 }
 
-export function importReport(ctx: ReadCtx) {
-  const r = ctx.repo.ws.read<Record<string, unknown>>(P.importReport);
-  if (!r) throw notFound('Reporte de importación');
-  return r;
-}
 

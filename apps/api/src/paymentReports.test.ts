@@ -98,7 +98,7 @@ describe('pagos reportados desde el portal del socio', () => {
 
     // Sin la cuenta fija del producto no se aprueba.
     expect((await decide({ decision: 'APROBAR' })).body.code).toBe('PORTAL_ACCOUNT_MISSING');
-    const s = await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: acc('NORMAL').id, general: acc().id, AHORRO_aportaciones: acc().id } });
+    const s = await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: acc('NORMAL').id } });
     expect(s.status, JSON.stringify(s.body)).toBe(200);
     const balance = acc('NORMAL').balance as string;
 
@@ -156,7 +156,7 @@ describe('pagos reportados desde el portal del socio', () => {
   it('los movimientos de la cuenta traen el recibo, el afiliado y quién subió el comprobante (el socio desde su portal o el personal)', async () => {
     const { h, admin, loan, socio, acc } = await setup();
     const normal = acc('NORMAL').id as string;
-    expect((await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: normal, general: acc().id, AHORRO_aportaciones: acc().id } })).status).toBe(200);
+    expect((await h.call(admin, 'PUT', '/settings', { portal_accounts: { PRESTAMO_GENERAL: normal } })).status).toBe(200);
     const rep = (await post(h, socio, '/me/payment-reports', cuota(loan.id))).body.data as Any;
     const ok = await post(h, admin, `/payment-reports/${rep.id}/decide`, { decision: 'APROBAR' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);

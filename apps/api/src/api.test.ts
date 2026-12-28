@@ -211,7 +211,7 @@ describe('recorrido de crédito y asientos', () => {
     expect(rec.body.data.folio).toMatch(/^REC-2026-\d{6}$/);
     expect(rec.body.data.allocations).toEqual([{ loan_id: loan.id, component: 'CAPITAL', amount: '1000.00' }]);
     // Comprobante en la carpeta del préstamo: prestamos/<tipo>/<número>/.
-    const folder = { NORMAL: 'general', aportaciones: RAPIDO: MORA: 'reestructura_mora' }[loan.product_code as string];
+    const folder = { NORMAL: 'general' }[loan.product_code as string];
     expect(rec.body.data.proof.path).toMatch(new RegExp(`^documents/socios/[a-z0-9_]+/prestamos/${folder}/${loan.number.toLowerCase().replace(/[^a-z0-9]+/g, '_')}/[a-z0-9_]+_prestamo_${folder}_`));
     const detail = await get(`/loans/${loan.id}`);
     expect(detail.summary.outstanding).toBe('9000.00');
@@ -232,25 +232,6 @@ describe('recorrido de crédito y asientos', () => {
       }
     }
     expect(entries).toBeGreaterThan(20);
-  });
-
-  it('gastos deducidos: asiento de desembolso separa neto y gastos', async () => {
-    const { h, t, get, members } = await ctx();
-    const products = (await get('/products')) as Any[];
-    const rapido = products.find((p) => p.product_code === && p.status === 'ACTIVE')!;
-    const accounts = (await get('/accounts')) as Any[];
-    const cuentaRapido = accounts.find((a) => a.code === )!;
-    const m = members.find((x) => x.code === 'AF-0004')!;
-    const l = (await post(h, await opOf(h), '/loans', { product_id: rapido.id, member_id: m.id, principal: '3000.00', installments: 3, disbursement_date: '2026-10-16', purpose: 'Prueba', idempotency_key: 'loan-rapido-001' })).body.data;
-    await post(h, t, `/loans/${l.id}/approve`);
-    const d = await post(h, t, `/loans/${l.id}/disburse`, { account_id: cuentaRapido.id });
-    expect(d.status).toBe(200);
-    const journal = (await get('/journal')) as Any[];
-    const e = journal.find((x) => x.description === `Desembolso ${l.number}`)!;
-    const byAcc = Object.fromEntries(e.lines.map((x: Any) => [x.account, x]));
-    expect(byAcc.CARTERA_CREDITOS.debit).toBe('3000.00');
-    expect(byAcc['TESORERIA:RAPIDO'].credit).toBe('2900.00');
-    expect(byAcc.INGRESO_GASTOS_ADMINISTRATIVOS.credit).toBe('100.00');
   });
 
   it('elegibilidad: afiliado en borrador, garantía insuficiente y campaña cerrada', async () => {
@@ -276,22 +257,6 @@ describe('recorrido de crédito y asientos', () => {
     void get;
   });
 
-  it('campaña navideña: ventana de solicitud y pago único con interés ACT/365', async () => {
-    const { h, t, get, members, products } = await ctx();
-    const nav = products.find((p) => p.product_code === )!;
-    const sim = await post(h, t, '/loans/simulate', { product_id: nav.id, principal: '5000.00', disbursement_date: '2026-10-16' });
-    expect(sim.body.data.rows).toHaveLength(1);
-    expect(sim.body.data.rows[0].due_date).toBe('2026-12-15');
-    expect(sim.body.data.total_interest).toBe('98.63');
-    expect(sim.body.data.rows[0].payment).toBe('5098.63');
-    const late = await makeHarness({ now: new Date('2026-12-10T18:00:00Z') });
-    const lt = await late.login();
-    const lp = ((await late.call(lt, 'GET', '/products')).body.data as Any[]).find((p) => p.product_code === )!;
-    const lm = ((await late.call(lt, 'GET', '/members')).body.data as Any[])[2]!;
-    const r = await post(late, lt, '/loans', { product_id: lp.id, member_id: lm.id, principal: '2000.00', disbursement_date: '2026-12-10', purpose: 'Prueba', idempotency_key: 'loan-nav-0001' });
-    expect(r.body.code).toBe('CAMPAIGN_CLOSED');
-    void get; void members;
-  });
 });
 
 describe('devengo, recibos y reversos', () => {
@@ -344,17 +309,12 @@ describe('devengo, recibos y reversos', () => {
     const over = await post(h, t, '/receipts', { ...body, lines: [{ type: 'CONTRIBUTION', amount: '1.00' }], idempotency_key: 'receipt-idem-03' });
     expect(over.body.code).toBe('DUPLICATE_CONTRIBUTION');
     expect((await get(`/members/${m.id}/savings`)).balances.regular).toBe(before);
-    // El aportaciones sí admite otro abono.
-    const nav = await post(h, t, '/receipts', { ...body, lines: [{ type: amount: '1.00' }], idempotency_key: 'receipt-idem-04' });
-    expect(nav.status).toBe(200);
-    // Su comprobante va a la carpeta del aportaciones del socio, aparte de las aportaciones.
-    expect(nav.body.data.proof.path).toMatch(/^documents\/socios\/[a-z0-9_]+\/ahorro\/aportaciones\/[a-z0-9_]+_ahorro_aportaciones_/);
   });
 
   it('cobro sin comprobante: solo gerencia, queda pendiente con motivo, se lista y se subsana una sola vez', async () => {
     const { h, t, get, members, aportaciones } = await ctx();
     const m = members.find((x) => x.code === 'AF-0008')!;
-    const base = { member_id: m.id, business_date: '2026-10-16', account_id: aportaciones.id, method: 'DEPOSITO', lines: [{ type: amount: '700.00' }] };
+    const base = { member_id: m.id, business_date: '2026-10-16', account_id: aportaciones.id, method: 'DEPOSITO', lines: [{ type: 'CONTRIBUTION', amount: '700.00' }] };
     const motivo = 'Depósito histórico: la boleta no está en el archivo';
     expect((await post(h, t, '/receipts', { ...base, idempotency_key: 'pendiente-00' })).body.code).toBe('PROOF_REQUIRED');
     expect((await post(h, t, '/receipts', { ...base, proof_data_url: DEMO_PROOF, proof_pending_reason: motivo, idempotency_key: 'pendiente-01' })).body.code).toBe('PROOF_AND_PENDING');
@@ -495,8 +455,7 @@ describe('unificar cuentas y trasladar dinero', () => {
   it('une los saldos en una cuenta nueva, desactiva las de origen y el traslado mueve el dinero con su asiento', async () => {
     const { h, t, get, accounts } = await ctx();
     const cents = (v: string) => Math.round(Number(v) * 100);
-    const [a, b, c] = (accounts as Any[]).filter((x) => x.code !== );
-    const nav = (accounts as Any[]).find((x) => x.code === )!;
+    const [a, b, c] = (accounts as Any[]);
     const before = await get('/funds');
     const merged = await post(h, t, '/accounts/merge', { source_ids: [a!.id, b!.id], code: 'general', name: 'General', kind: 'BANCO' });
     expect(merged.status).toBe(200);
@@ -511,13 +470,13 @@ describe('unificar cuentas y trasladar dinero', () => {
     expect((await post(h, t, '/accounts/merge', { source_ids: [a!.id, c!.id], code: 'OTRA', name: 'Otra', kind: 'CAJA' })).body.code).toBe('ACCOUNT_INACTIVE');
     expect((await post(h, t, '/accounts/merge', { source_ids: [c!.id, merged.body.data.id], code: 'GENERAL', name: 'Repetida', kind: 'CAJA' })).status).toBe(409);
 
-    const tr = await post(h, t, '/accounts/transfer', { from_id: merged.body.data.id, to_id: nav.id, amount: '100.00', reason: 'Separar el aportaciones' });
+    const tr = await post(h, t, '/accounts/transfer', { from_id: merged.body.data.id, to_id: c!.id, amount: '100.00', reason: 'Separar fondos' });
     expect(tr.status).toBe(200);
-    expect(cents(tr.body.data.to.balance)).toBe(cents(nav.balance) + 10000);
+    expect(cents(tr.body.data.to.balance)).toBe(cents(c!.balance) + 10000);
     expect(cents(tr.body.data.from.balance)).toBe(cents(merged.body.data.balance) - 10000);
     expect((await get('/funds')).total).toBe(before.total);
-    expect((await post(h, t, '/accounts/transfer', { from_id: nav.id, to_id: merged.body.data.id, amount: '999999999.00', reason: 'Demasiado' })).body.code).toBe('INSUFFICIENT_FUNDS');
-    expect((await post(h, t, '/accounts/transfer', { from_id: a!.id, to_id: nav.id, amount: '1.00', reason: 'Inactiva' })).body.code).toBe('ACCOUNT_INACTIVE');
+    expect((await post(h, t, '/accounts/transfer', { from_id: c!.id, to_id: merged.body.data.id, amount: '999999999.00', reason: 'Demasiado' })).body.code).toBe('INSUFFICIENT_FUNDS');
+    expect((await post(h, t, '/accounts/transfer', { from_id: a!.id, to_id: c!.id, amount: '1.00', reason: 'Inactiva' })).body.code).toBe('ACCOUNT_INACTIVE');
   });
 });
 
@@ -578,7 +537,7 @@ describe('cuentas por producto y bitácora de movimientos', () => {
     const socio = members.find((x) => x.status === 'ACTIVO')!;
     const bad = await post(h, t, '/users', { username: 'socio.scope', display_name: 'Socio', role: 'SOCIO', member_id: socio.id, product_scope: ['NORMAL'], password: PASS });
     expect(bad.body.code).toBe('SOCIO_NO_SCOPE');
-    const created = (await post(h, t, '/users', { username: display_name: 'aportaciones', role: 'OPERADOR', product_scope: [], password: PASS })).body.data;
+    const created = (await post(h, t, '/users', { username: 'operador.scope', display_name: 'Operador', role: 'OPERADOR', product_scope: [], password: PASS })).body.data;
     const widened = await h.call(t, 'PUT', `/users/${created.id}`, { product_scope: [] });
     expect(widened.status).toBe(200);
     expect(widened.body.data.product_scope).toBeUndefined();

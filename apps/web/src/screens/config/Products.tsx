@@ -21,8 +21,8 @@ const CODES = ['NORMAL'] as const;
 function blankInput(code: (typeof CODES)[number]): ProductDraftInput {
   return {
     product_code: code, name: `Préstamo ${label(code)}`, description: '', annual_nominal_rate: null, minimum_principal: null, maximum_principal: null,
-    minimum_installments: code === ? 1 : null, maximum_installments: code === ? 1 : null, repayment_frequency: code === ? 'SINGLE' : 'MONTHLY',
-    amortization_method: code === ? 'BULLET' : 'LEVEL_PAYMENT', interest_basis: code === ? 'ACT_365_FIXED' : 'PERIODIC_PRORATA',
+    minimum_installments: null, maximum_installments: null, repayment_frequency: 'MONTHLY',
+    amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
     late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
     fees: [], max_active_loans_per_member: null, guarantee_pct_of_contributions: null, required_documents: [], campaign: null, approval_reference: null};
 }

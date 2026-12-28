@@ -44,11 +44,10 @@ export function SavingsTab({ memberId, retired, onChanged }: { memberId: string;
   return (
     <Async state={q}>
       {(s: SavingsView) => {
-        const regular = s.rows.filter((r) => r.kind !== && r.kind !== );
+        const regular = s.rows;
         const years = [...new Set(regular.map((r) => r.date.slice(0, 4)))].sort().reverse();
         const inYear = regular.filter((r) => !year || r.date.startsWith(year));
         const shown = inYear.filter((r) => move === 'todos' || r.kind === move);
-        const nav = s.rows.filter((r) => r.kind === || r.kind === );
         const puro = (Number(s.balances.aportes) - Number(s.balances.retiros)).toFixed(2);
         return (
           <div className="stack">
@@ -56,7 +55,6 @@ export function SavingsTab({ memberId, retired, onChanged }: { memberId: string;
               <Stat label="Saldo de su cuenta" value={formatMoney(s.balances.regular)} note="Aportes + dividendos − retiros" tone="ok" />
               <Stat label="Aportes puros" value={formatMoney(puro)} note={`Aportó ${formatMoney(s.balances.aportes)}; retiró ${formatMoney(s.balances.retiros)}`} />
               <Stat label="Dividendos capitalizados" value={formatMoney(s.balances.dividendos)} note="Desde que es socio" />
-              <Stat label="aportaciones" value={formatMoney(s.balances.aportaciones)} note="Aparte de sus aportes" />
             </div>
             {s.open_period && (
               <Alert tone="info" title={`Dividendo que lleva ganado en el período abierto: ${formatMoney(s.open_period.estimate)}`}>
@@ -114,18 +112,6 @@ export function SavingsTab({ memberId, retired, onChanged }: { memberId: string;
                 ))}
               </section>
             )}
-            {nav.length > 0 && (
-              <section className="stack tight">
-                <h2 style={{ margin: 0 }}>aportaciones</h2>
-                <Table caption="aportaciones" rows={nav} rowClassName={pendingRow} rowKey={(r) => r.id} stackOnMobile={false}
-                  columns={[
-                    { key: 'f', header: 'Fecha', render: (r) => formatDate(r.date) },
-                    { key: 'k', header: 'Movimiento', render: (r) => label(r.kind === ? 'aportaciones_AHORRO' : r.kind) },
-                    { key: 'm', header: 'Monto', numeric: true, render: (r) => formatMoney(r.amount) },
-                    { key: 's', header: 'Saldo', numeric: true, render: (r) => <strong>{formatMoney(r.aportaciones_balance)}</strong> },
-                    { key: 'p', header: 'Comprobante', render: proofCell }]} />
-              </section>
-            )}
             {modal === 'withdraw' && <WithdrawModal s={s} onClose={() => setModal(null)} onDone={() => { setModal(null); q.reload(); onChanged(); }} />}
             {modal === 'liquidate' && <LiquidateModal s={s} onClose={() => setModal(null)} onDone={() => { setModal(null); q.reload(); onChanged(); }} />}
           </div>
@@ -146,11 +132,9 @@ function WithdrawModal({ s, onClose, onDone }: { s: SavingsView; onClose: () => 
   const { inScope, accountsFor } = useProductScope();
   // Una cuenta por producto retira solo de su producto y desde la cuenta de ese producto.
   const kinds = ([
-    { value: 'RETIRO', product: MOVEMENT_PRODUCT.CONTRIBUTION, label: 'De sus aportaciones', sub: `Disponible ${formatMoney(s.balances.regular)}` },
-    { value: product: MOVEMENT_PRODUCT.aportaciones, label: 'Del aportaciones', sub: `Disponible ${formatMoney(s.balances.aportaciones)}` }] as const).filter((k) => inScope(k.product));
-  const [picked, setKind] = useState<'RETIRO' | >(kinds[0]?.value ?? 'RETIRO');
-  const kind = kinds.some((k) => k.value === picked) ? picked : kinds[0]?.value ?? picked;
-  const list = accountsFor(all, [kind === 'RETIRO' ? MOVEMENT_PRODUCT.CONTRIBUTION : MOVEMENT_PRODUCT.aportaciones]);
+    { value: 'RETIRO' as const, product: MOVEMENT_PRODUCT.CONTRIBUTION, label: 'De sus aportaciones', sub: `Disponible ${formatMoney(s.balances.regular)}` }]).filter((k) => inScope(k.product));
+  const kind = 'RETIRO' as const;
+  const list = accountsFor(all, [MOVEMENT_PRODUCT.CONTRIBUTION]);
   const [amount, setAmount] = useState('');
   const [acc, setAcc] = useState('');
   const [reason, setReason] = useState('');
@@ -166,7 +150,7 @@ function WithdrawModal({ s, onClose, onDone }: { s: SavingsView; onClose: () => 
           if (r) { toast.push('ok', 'El retiro quedó registrado.'); onDone(); }
         }}>Registrar el retiro</Button></>}>
       <div className="stack">
-        <ChoiceGroup label="¿De dónde retira?" value={kind} onChange={(v) => setKind(v as 'RETIRO' | )}
+        <ChoiceGroup label="¿De dónde retira?" value={kind} onChange={() => {}}
           options={kinds.map(({ value, label, sub }) => ({ value, label, sub }))} />
         <TextField label="Monto" prefix="L" inputMode="decimal" value={amount} onChange={setAmount} required />
         <ChoiceGroup label="¿De qué cuenta sale el dinero?" value={account} onChange={setAcc} options={list.map((a) => ({ value: a.id, label: cleanName(a.name), sub: `Tiene ${formatMoney(a.balance)}` }))} />
@@ -194,7 +178,7 @@ function LiquidateModal({ s, onClose, onDone }: { s: SavingsView; onClose: () =>
         }}>Sí, liquidar</Button></>}>
       <div className="stack">
         <ConfirmSentence tone="danger" extra="Como en la carta de liquidación: se paga el ahorro más el interés del período en curso a la tasa diaria, sin ajuste. El socio queda retirado.">
-          Se pagarán aproximadamente {formatMoney((Number(s.balances.regular) + Number(est)).toFixed(2))} ({formatMoney(s.balances.regular)} de su cuenta + {formatMoney(est)} de interés){Number(s.balances.aportaciones) > 0 ? ` y ${formatMoney(s.balances.aportaciones)} de aportaciones` : ''}.
+          Se pagarán aproximadamente {formatMoney((Number(s.balances.regular) + Number(est)).toFixed(2))} ({formatMoney(s.balances.regular)} de su cuenta + {formatMoney(est)} de interés).
         </ConfirmSentence>
         <ChoiceGroup label="¿De qué cuenta sale el dinero?" value={account} onChange={setAcc} options={list.map((a) => ({ value: a.id, label: cleanName(a.name), sub: `Tiene ${formatMoney(a.balance)}` }))} />
         <TextField label="Motivo" value={reason} onChange={setReason} required hint="Por ejemplo: «Retiro voluntario, carta del 9 de diciembre»." />
