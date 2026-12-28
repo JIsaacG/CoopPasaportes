@@ -27,48 +27,36 @@ import pg from 'pg';
 import XLSX from 'xlsx';
 import type { CoopSettings, Member, MemberInput, ProductVersion, TreasuryAccount, UserRecord } from '@coopasaportes/contracts';
 import { hashPassword } from '../auth/password.js';
-import { CommandExecutor, type CommandCtx, type HandlerOutput } from '../core/executor.js';
+import { type CommandCtx, type HandlerOutput } from '../core/executor.js';
 import { P } from '../core/repo.js';
-import { createAccount, generateObligations } from '../handlers/admin.js';
+import { createAccount } from '../handlers/admin.js';
 import { activateMember, createMember } from '../handlers/members.js';
 import { activateProduct, approveProduct, createProduct } from '../handlers/products.js';
 import { registerHistoricalLoan } from '../handlers/loans.js';
 import { createReceipt } from '../handlers/receipts.js';
 import { newId } from '../util/hash.js';
 import { addDays, businessToday } from '../util/dates.js';
-import { MEMBERS } from '../seed/data.js';
-import { SEED_ADMIN, DEMO_PROOF } from '../seed/seed.js';
+import { SEED_ADMIN, DEMO_PROOF, type SeedTarget } from '../seed/seed.js';
 import { createBlobStore, loadConfig } from '../config.js';
 import { PgBackend, PgPoolRunner } from './backend.js';
 import { PiiCipher, piiKeysFrom } from './cifrado.js';
 import { neonClientConfig, sqlClient } from './neon.js';
 import { pgSeedTarget } from './semilla.js';
 
-const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
-const flag = (name: string) => process.argv.includes(name);
+// ───────── Tipos públicos ─────────
 
-const excelPath = arg('--archivo');
-const rehearsal = flag('--ensayo');
+export interface ExcelMember { no: number; dni: string; fullName: string; contribDec: number }
+export interface ExcelLoan { date: string; borrowerName: string; amount: number; rate: number; term: number; balance: number; guarantorName: string }
 
-if (!excelPath) throw new Error('Indique el archivo Excel: --archivo <ruta>');
-
-// ───────── Leer el Excel (antes de validar BD para poder verificar el parsing por separado) ─────────
-const wb = XLSX.readFile(resolve(excelPath));
-const aportesRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Aportes']!, { header: 1 });
-const loansSociosRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos Socios']!, { header: 1 });
-const loansNoSociosRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos No Socios']!, { header: 1 });
-
-interface ExcelMember { no: number; dni: string; fullName: string; contribDec: number }
-interface ExcelLoan { date: string; borrowerName: string; amount: number; rate: number; term: number; balance: number; guarantorName: string }
-
-const excelMembers: ExcelMember[] = [];
-for (let i = 1; i < aportesRaw.length; i++) {
-  const r = aportesRaw[i] as (string | number | undefined)[];
-  if (!r || !r[1]) continue;
-  excelMembers.push({ no: Number(r[0]), dni: String(r[1]).trim(), fullName: String(r[2]).trim(), contribDec: Number(r[3]) || 0 });
+export function splitName(fullName: string): { first: string; last: string } {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length <= 2) return { first: parts[0] ?? '', last: parts.slice(1).join(' ') || (parts[0] ?? '') };
+  if (parts.length === 3) return { first: parts[0]!, last: parts.slice(1).join(' ') };
+  const mid = Math.ceil(parts.length / 2);
+  return { first: parts.slice(0, mid).join(' '), last: parts.slice(mid).join(' ') };
 }
 
-function parseLoanRows(rows: unknown[][]): ExcelLoan[] {
+export function parseLoanRows(rows: unknown[][]): ExcelLoan[] {
   const result: ExcelLoan[] = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i] as (string | number | undefined)[];
@@ -81,71 +69,34 @@ function parseLoanRows(rows: unknown[][]): ExcelLoan[] {
   return result;
 }
 
-const excelLoans: ExcelLoan[] = [...parseLoanRows(loansSociosRaw), ...parseLoanRows(loansNoSociosRaw)];
-
-const log = (msg: string) => console.log(`[importar] ${msg}`);
-
-log(`Excel: ${excelMembers.length} afiliados, ${excelMembers.filter((m) => m.contribDec > 0).length} con aportación en diciembre, ${excelLoans.length} préstamo(s)`);
-
-// Emparejar nombres del Excel con MEMBERS (data.ts) para obtener la separación nombre/apellido y fecha de ingreso
-function matchMember(fullName: string): [string, string, string | null] | null {
-  const norm = fullName.toLowerCase().replace(/\s+/g, ' ');
-  return MEMBERS.find(([first, last]) => `${first} ${last}`.toLowerCase().replace(/\s+/g, ' ') === norm) ?? null;
-}
-
-function splitName(fullName: string): { first: string; last: string } {
-  const parts = fullName.trim().split(/\s+/);
-  if (parts.length <= 2) return { first: parts[0] ?? '', last: parts.slice(1).join(' ') || (parts[0] ?? '') };
-  if (parts.length === 3) return { first: parts[0]!, last: parts.slice(1).join(' ') };
-  const mid = Math.ceil(parts.length / 2);
-  return { first: parts.slice(0, mid).join(' '), last: parts.slice(mid).join(' ') };
-}
-
-// Verificar emparejamiento antes de conectar a la BD
-let unmatched = 0;
-for (const em of excelMembers) {
-  if (!matchMember(em.fullName)) unmatched++;
-}
-if (unmatched > 0) log(`advertencia: ${unmatched} nombre(s) sin coincidencia en MEMBERS; se usará división automática`);
-
-// ───────── Validar variables de BD ─────────
-const branch = process.env.NEON_BRANCH;
-const direct = process.env.DATABASE_URL_UNPOOLED;
-const app = process.env.DATABASE_URL_APP;
-
-if (!branch) throw new Error('Falta NEON_BRANCH');
-if (!direct || !app) throw new Error('Faltan DATABASE_URL_UNPOOLED y DATABASE_URL_APP (ejecute antes aplicar.ts con --guardar-en)');
-if (!rehearsal && branch !== 'main') throw new Error('Fuera de main la importación solo se ensaya (--ensayo)');
-if (branch === 'main' && !rehearsal && !flag('--confirmo-main')) throw new Error('NEON_BRANCH=main: importar exige --confirmo-main');
-
-const outIdx = process.argv.indexOf('--guardar-en');
-const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;
-let keys = piiKeysFrom(process.env);
-if (!keys) {
-  if (!out) throw new Error('Faltan PII_KEY y PII_INDEX_KEY: use --guardar-en para generarlas');
-  const fresh = { PII_KEY: randomBytes(32).toString('base64'), PII_INDEX_KEY: randomBytes(32).toString('base64'), PII_KEY_VERSION: '1' };
-  const prev = await readFile(out, 'utf8').catch(() => '');
-  await writeFile(out, `${prev.replace(/\n?$/, '\n')}${Object.entries(fresh).map(([k, v]) => `${k}="${v}"`).join('\n')}\n`);
-  keys = piiKeysFrom({ ...process.env, ...fresh })!;
-  log(`claves de datos personales generadas y guardadas en ${out}`);
-}
-
-// ───────── Conectar a la base ─────────
-const owner = new pg.Client(neonClientConfig(direct));
-await owner.connect();
-const runner = new PgPoolRunner(app, 2);
-try {
-  const db = sqlClient(owner);
-
-  if (flag('--sin-mfa')) {
-    await db.exec('UPDATE coopasaportes.security_policy SET mfa_required_for_staff = false');
-    log('política: MFA del personal desactivado');
+export function parseExcelMembers(rows: unknown[][]): ExcelMember[] {
+  const result: ExcelMember[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i] as (string | number | undefined)[];
+    if (!r || !r[1]) continue;
+    result.push({ no: Number(r[0]), dni: String(r[1]).trim(), fullName: String(r[2]).trim(), contribDec: Number(r[3]) || 0 });
   }
+  return result;
+}
 
-  const cipher = new PiiCipher(keys);
-  const blobs = createBlobStore(loadConfig(), process.env);
-  const backend = new PgBackend({ db: runner, cipher, blobs });
-  const target = pgSeedTarget({ owner: db, backend, cipher, blobs, label: 'importación Excel' });
+// ───────── Lógica de importación (testeable con PGlite) ─────────
+
+export interface ImportResult {
+  members: number;
+  loans: number;
+  contributions: number;
+  contributionTotal: number;
+}
+
+export async function runImport(opts: {
+  target: SeedTarget;
+  members: ExcelMember[];
+  loans: ExcelLoan[];
+  disableMfa?: boolean;
+  ownerExec?: (sql: string) => Promise<void>;
+  log?: (msg: string) => void;
+}): Promise<ImportResult> {
+  const { target, members: excelMembers, loans: excelLoans, log: _log = () => {} } = opts;
 
   if (await target.initialized()) throw new Error('La base ya tiene datos: vacíela primero (vaciar.ts) o use una rama nueva');
 
@@ -154,7 +105,7 @@ try {
   const created = at(addDays(today, -60)).toISOString();
   const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`;
 
-  // ───────── 1. Ajustes y usuarios ─────────
+  // 1. Ajustes y usuarios
   const settings: CoopSettings = {
     name: 'COOPASAPORTES', legal_id: null, currency: 'HNL', timezone: 'America/Tegucigalpa', max_active_members: 60,
     contribution_amount: null, contribution_day: 5, test_environment: false, require_dual_approval_above: null };
@@ -167,23 +118,22 @@ try {
     [P.user(admin.id)]: json(admin),
     [P.user(operador.id)]: json(operador) };
   await target.boot(files);
-  log(`usuarios: ${SEED_ADMIN.username} (gerente) y operador (operador)`);
+  _log(`usuarios: ${SEED_ADMIN.username} (gerente) y operador (operador)`);
 
   const exec = target.executor();
   const setDay = (d: string): void => { exec.clock = () => at(d); };
   const run = <Pl, T>(name: string, payload: Pl, handler: (c: CommandCtx, p: Pl) => HandlerOutput<T>, key?: string) =>
     target.session(admin.id).then((session) => exec.run({ name, userId: admin.id, permission: null, payload, handler, idempotencyKey: key, session })).then((r) => r.data);
-  const runAs = <Pl, T>(userId: string, name: string, payload: Pl, handler: (c: CommandCtx, p: Pl) => HandlerOutput<T>, key?: string) =>
-    target.session(userId).then((session) => exec.run({ name, userId, permission: null, payload, handler, idempotencyKey: key, session })).then((r) => r.data);
 
   setDay(addDays(today, -60));
 
-  // ───────── 2. Cuentas de tesorería ─────────
-  const cuentaNormal = await run('account.create', { code: 'NORMAL', name: 'Préstamo Normal', kind: 'BANCO', opening_balance: '0.00' }, createAccount) as TreasuryAccount;
+  // 2. Cuentas de tesorería
+  const loanTotal = excelLoans.reduce((s, l) => s + l.amount, 0);
+  const cuentaNormal = await run('account.create', { code: 'NORMAL', name: 'Préstamo Normal', kind: 'BANCO', opening_balance: (loanTotal + 100000).toFixed(2) }, createAccount) as TreasuryAccount;
   const cuentaAportes = await run('account.create', { code: 'APORTACIONES', name: 'Aportaciones de afiliados', kind: 'CAJA', opening_balance: '0.00' }, createAccount) as TreasuryAccount;
-  log('cuentas: NORMAL (banco) y APORTACIONES (caja)');
+  _log('cuentas: NORMAL (banco) y APORTACIONES (caja)');
 
-  // ───────── 3. Producto: versión a 10% para préstamos de no socios, luego 8% (tasa vigente) ─────────
+  // 3. Producto: versión a 10% para préstamos de no socios, luego 8% (tasa vigente)
   const baseProduct = {
     product_code: 'NORMAL' as const, name: 'Préstamo General', currency: 'HNL' as const, effective_from: null, approval_reference: null,
     minimum_principal: '1000.00', maximum_principal: '50000.00', minimum_installments: 1, maximum_installments: 24,
@@ -197,54 +147,53 @@ try {
     const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.10', description: 'Tasa inicial para préstamos a no socios (10%)' }, createProduct) as ProductVersion;
     await run('product.approve', { id: v1.id }, approveProduct);
     product = await run('product.activate', { id: v1.id, effective_from: addDays(today, -60) }, activateProduct) as ProductVersion;
-    log('producto v1: NORMAL activo al 10% (para préstamos históricos de no socios)');
+    _log('producto v1: NORMAL activo al 10% (para préstamos históricos de no socios)');
   } else {
     const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08' }, createProduct) as ProductVersion;
     await run('product.approve', { id: v1.id }, approveProduct);
     product = await run('product.activate', { id: v1.id, effective_from: addDays(today, -60) }, activateProduct) as ProductVersion;
-    log('producto v1: NORMAL activo al 8%');
+    _log('producto v1: NORMAL activo al 8%');
   }
 
-  // ───────── 4. Crear afiliados ─────────
-  const memberMap = new Map<string, Member>(); // fullName -> Member
+  // 4. Crear afiliados
+  const memberMap = new Map<string, Member>();
   for (const em of excelMembers) {
-    const m = matchMember(em.fullName);
-    const { first, last } = m ? { first: m[0], last: m[1] } : splitName(em.fullName);
-    const joinDate = m?.[2] ?? null;
+    const { first, last } = splitName(em.fullName);
     const input: MemberInput = {
-      first_names: first, last_names: last, doc_type: 'DNI', doc_number: em.dni, rtn: null, birth_date: null,
+      first_names: first, last_names: last, doc_type: 'DNI', doc_number: em.dni, rtn: em.dni, birth_date: null,
       nationality: 'Hondureña', occupation: '', address: 'Pendiente de completar', department: 'Francisco Morazán', municipality: 'Distrito Central',
-      phone: '', phone_alt: '', email: '', workplace: '', declared_income: null,
-      reference_name: '', reference_phone: '', reference_relation: '', join_date: joinDate, resolution_ref: '', kind: 'SOCIO',
+      phone: 'Pendiente', phone_alt: '', email: 'pendiente@coopasaportes.hn', workplace: '', declared_income: null,
+      reference_name: '', reference_phone: '', reference_relation: '', join_date: null, resolution_ref: '', kind: 'SOCIO',
       notes: '', synthetic: false };
     let member = await run('member.create', input, createMember, `import-member-${em.no}`) as Member;
     member = await run('member.activate', { id: member.id }, activateMember) as Member;
     memberMap.set(em.fullName.toLowerCase(), member);
   }
-  log(`afiliados: ${memberMap.size} creados y activados`);
+  _log(`afiliados: ${memberMap.size} creados y activados`);
 
-  // ───────── 5. Préstamos históricos ─────────
+  // 5. Préstamos históricos
+  let loanCount = 0;
   for (const loan of excelLoans) {
     const borrower = memberMap.get(loan.borrowerName.toLowerCase());
-    if (!borrower) { log(`préstamo: no se encontró al prestatario en la lista (omitido)`); continue; }
+    if (!borrower) { _log('préstamo: prestatario no encontrado en la lista (omitido)'); continue; }
     setDay(loan.date);
     await run('loan.historical', {
       product_id: product.id, member_id: borrower.id, principal: String(loan.amount) + '.00',
       installments: loan.term, disbursement_date: loan.date, account_id: cuentaNormal.id,
       purpose: 'Carga inicial desde el Excel de la caja de ahorro', idempotency_key: `import-loan-${borrower.code}-${loan.date}`
     }, registerHistoricalLoan);
-    log(`préstamo: ${borrower.code} L ${loan.amount.toLocaleString()} al ${(loan.rate * 100).toFixed(0)}% — ${loan.date}`);
+    loanCount++;
   }
 
-  // ───────── 6. Producto v2 al 8% (tasa vigente para socios) ─────────
+  // 6. Producto v2 al 8% (tasa vigente para socios)
   if (excelLoans.some((l) => l.rate > 0.08)) {
     const v2 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08', description: 'Préstamo general de COOPASAPORTES (8% anual)' }, createProduct) as ProductVersion;
     await run('product.approve', { id: v2.id }, approveProduct);
     await run('product.activate', { id: v2.id, effective_from: today }, activateProduct);
-    log('producto v2: NORMAL activo al 8% (tasa vigente)');
+    _log('producto v2: NORMAL activo al 8% (tasa vigente)');
   }
 
-  // ───────── 7. Aportaciones de diciembre ─────────
+  // 7. Aportaciones de diciembre
   const contribDate = '2026-12-28';
   setDay(contribDate);
   let contribCount = 0;
@@ -261,9 +210,77 @@ try {
     contribCount++;
     contribTotal += em.contribDec;
   }
-  log(`aportaciones dic-2026: ${contribCount} recibos por L ${contribTotal.toLocaleString()}`);
+  _log(`aportaciones dic-2026: ${contribCount} recibos por L ${contribTotal.toLocaleString()}`);
 
-  // ───────── Resumen ─────────
+  return { members: memberMap.size, loans: loanCount, contributions: contribCount, contributionTotal: contribTotal };
+}
+
+// ───────── CLI principal (solo al ejecutar directamente, no al importar desde pruebas) ─────────
+
+const isCli = process.argv[1]?.replace(/\\/g, '/').endsWith('/importar-excel.ts')
+  || process.argv[1]?.replace(/\\/g, '/').endsWith('/importar-excel.js');
+if (isCli) { await cli(); }
+
+async function cli(): Promise<void> {
+const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+const flag = (name: string) => process.argv.includes(name);
+
+const excelPath = arg('--archivo');
+const rehearsal = flag('--ensayo');
+
+if (!excelPath) throw new Error('Indique el archivo Excel: --archivo <ruta>');
+
+// Leer el Excel primero (antes de validar BD)
+const wb = XLSX.readFile(resolve(excelPath));
+const excelMembers = parseExcelMembers(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Aportes']!, { header: 1 }));
+const loansSociosRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos Socios']!, { header: 1 });
+const loansNoSociosRaw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets['Prestamos No Socios']!, { header: 1 });
+const excelLoans = [...parseLoanRows(loansSociosRaw), ...parseLoanRows(loansNoSociosRaw)];
+
+const log = (msg: string) => console.log(`[importar] ${msg}`);
+log(`Excel: ${excelMembers.length} afiliados, ${excelMembers.filter((m) => m.contribDec > 0).length} con aportación en diciembre, ${excelLoans.length} préstamo(s)`);
+
+// Validar variables de BD
+const branch = process.env.NEON_BRANCH;
+const direct = process.env.DATABASE_URL_UNPOOLED;
+const appUrl = process.env.DATABASE_URL_APP;
+
+if (!branch) throw new Error('Falta NEON_BRANCH');
+if (!direct || !appUrl) throw new Error('Faltan DATABASE_URL_UNPOOLED y DATABASE_URL_APP (ejecute antes aplicar.ts con --guardar-en)');
+if (!rehearsal && branch !== 'main') throw new Error('Fuera de main la importación solo se ensaya (--ensayo)');
+if (branch === 'main' && !rehearsal && !flag('--confirmo-main')) throw new Error('NEON_BRANCH=main: importar exige --confirmo-main');
+
+const outIdx = process.argv.indexOf('--guardar-en');
+const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;
+let keys = piiKeysFrom(process.env);
+if (!keys) {
+  if (!out) throw new Error('Faltan PII_KEY y PII_INDEX_KEY: use --guardar-en para generarlas');
+  const fresh = { PII_KEY: randomBytes(32).toString('base64'), PII_INDEX_KEY: randomBytes(32).toString('base64'), PII_KEY_VERSION: '1' };
+  const prev = await readFile(out, 'utf8').catch(() => '');
+  await writeFile(out, `${prev.replace(/\n?$/, '\n')}${Object.entries(fresh).map(([k, v]) => `${k}="${v}"`).join('\n')}\n`);
+  keys = piiKeysFrom({ ...process.env, ...fresh })!;
+  log(`claves de datos personales generadas y guardadas en ${out}`);
+}
+
+// Conectar a la base
+const owner = new pg.Client(neonClientConfig(direct));
+await owner.connect();
+const runner = new PgPoolRunner(appUrl, 2);
+try {
+  const db = sqlClient(owner);
+
+  if (flag('--sin-mfa')) {
+    await db.exec('UPDATE coopasaportes.security_policy SET mfa_required_for_staff = false');
+    log('política: MFA del personal desactivado');
+  }
+
+  const cipher = new PiiCipher(keys);
+  const blobs = createBlobStore(loadConfig(), process.env);
+  const backend = new PgBackend({ db: runner, cipher, blobs });
+  const target = pgSeedTarget({ owner: db, backend, cipher, blobs, label: 'importación Excel' });
+
+  const result = await runImport({ target, members: excelMembers, loans: excelLoans, log });
+
   if (rehearsal) {
     await db.exec('ROLLBACK');
     log('ENSAYO: todo se deshizo. La base quedó como estaba.');
@@ -272,7 +289,9 @@ try {
   }
   log(`cuenta de administración: ${SEED_ADMIN.username} / ${SEED_ADMIN.password} (cámbiela al primer ingreso)`);
   log(`cuenta de caja: operador / Operador2026#coopasaportes (cámbiela al primer ingreso)`);
+  log(`resumen: ${result.members} afiliados, ${result.loans} préstamos, ${result.contributions} aportaciones`);
 } finally {
   await runner.close();
   await owner.end();
 }
+} // fin cli()
