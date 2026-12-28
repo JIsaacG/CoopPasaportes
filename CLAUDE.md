@@ -34,7 +34,10 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 
 1. Crear proyecto en Neon, copiar cadenas de conexión a `.env.neon`.
 2. Aplicar migraciones: `cd apps/api && npx tsx --env-file=../../.env.neon src/db/aplicar.ts --guardar-en ../../.env.neon`.
-3. Sembrar datos de demostración: `cd apps/api && npx tsx --env-file=../../.env.neon src/db/sembrar.ts --guardar-en ../../.env.neon --sin-mfa`.
+3. Importar datos reales desde el Excel de la caja de ahorro (ensayo primero, luego definitivo):
+   - Ensayo: `cd apps/api && npx tsx --env-file=../../.env.neon src/db/importar-excel.ts --archivo <ruta-al-excel> --guardar-en ../../.env.neon --sin-mfa --ensayo`
+   - Definitivo (solo en main): `cd apps/api && npx tsx --env-file=../../.env.neon src/db/importar-excel.ts --archivo <ruta-al-excel> --guardar-en ../../.env.neon --sin-mfa --confirmo-main`
+   - Alternativa con datos ficticios: `cd apps/api && npx tsx --env-file=../../.env.neon src/db/sembrar.ts --guardar-en ../../.env.neon --sin-mfa`.
 4. API local contra Neon: `cd apps/api && DATA_STORE=postgres npx tsx --env-file=../../.env.neon src/server.ts`.
 
 ## Comandos
