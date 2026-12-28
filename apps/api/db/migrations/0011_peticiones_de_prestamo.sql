@@ -24,7 +24,7 @@ CREATE INDEX loan_request_member_idx ON loan_request (member_id);
 COMMENT ON TABLE loan_request IS 'Préstamos que el socio pide desde su portal; no son solicitudes hasta que la administración del producto las registra (decisión del 19-nov-2026).';
 
 -- El producto es el de esa versión y quien pide es la cuenta de socio vinculada a ese afiliado.
-CREATE FUNCTION tg_peticion_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_peticion_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM product_version p WHERE p.id = NEW.product_version_id AND p.product_code = NEW.product_code) THEN
     RAISE EXCEPTION 'La petición debe ser del producto de esa versión' USING ERRCODE = 'check_violation';
@@ -52,7 +52,7 @@ CREATE TABLE loan_request_decision (
 COMMENT ON TABLE loan_request_decision IS 'Registro como solicitud (con el préstamo) o rechazo (con motivo) de una petición del portal. Una por petición, de solo inserción.';
 
 -- La solicitud registrada corresponde a la petición: mismo afiliado, mismo tipo de préstamo, monto no mayor y el socio como solicitante.
-CREATE FUNCTION tg_decision_peticion_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_decision_peticion_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE p loan_request%ROWTYPE; l loan%ROWTYPE;
 BEGIN
   IF NEW.loan_id IS NULL THEN RETURN NEW; END IF;
@@ -72,7 +72,7 @@ CREATE TRIGGER solo_insercion_truncate BEFORE TRUNCATE ON loan_request_decision 
 -- En una sesión de la aplicación, el solicitante de un préstamo del sistema es quien lo registra, salvo que lo respalde una
 -- petición abierta del socio (sin decisión, mismo afiliado y producto, monto igual o mayor). El propietario (migraciones e
 -- importación) no tiene sesión y no pasa por aquí. El solicitante no cambia después.
-CREATE FUNCTION tg_solicitante_del_prestamo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_solicitante_del_prestamo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE yo uuid := ctx_user_id();
 BEGIN
   IF TG_OP = 'UPDATE' THEN
@@ -95,19 +95,19 @@ CREATE TRIGGER solicitante BEFORE INSERT OR UPDATE OF requested_by ON loan FOR E
 /* ───────── Privilegios y RLS ───────── */
 ALTER TABLE loan_request ENABLE ROW LEVEL SECURITY;
 ALTER TABLE loan_request_decision ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT ON loan_request, loan_request_decision TO coomudh_app;
-GRANT SELECT ON loan_request, loan_request_decision TO coomudh_lectura;
+GRANT SELECT, INSERT ON loan_request, loan_request_decision TO coopasaportes_app;
+GRANT SELECT ON loan_request, loan_request_decision TO coopasaportes_lectura;
 
 -- El socio ve las suyas; el personal, todas (la bandeja de cada cuenta filtra por su producto en el servidor).
-CREATE POLICY ver ON loan_request FOR SELECT TO coomudh_app USING ((SELECT ctx_staff_read()) OR member_id = (SELECT ctx_member_id()));
+CREATE POLICY ver ON loan_request FOR SELECT TO coopasaportes_app USING ((SELECT ctx_staff_read()) OR member_id = (SELECT ctx_member_id()));
 -- Solo el propio socio pide, a su nombre y desde su sesión: el personal registra la solicitud directamente.
-CREATE POLICY crear ON loan_request FOR INSERT TO coomudh_app
+CREATE POLICY crear ON loan_request FOR INSERT TO coopasaportes_app
   WITH CHECK ((SELECT ctx_role()) = 'SOCIO' AND member_id = (SELECT ctx_member_id()) AND requested_by = (SELECT ctx_user_id()));
-CREATE POLICY lectura_auditor ON loan_request FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY lectura_auditor ON loan_request FOR SELECT TO coopasaportes_lectura USING (true);
 
-CREATE POLICY ver ON loan_request_decision FOR SELECT TO coomudh_app USING (EXISTS (SELECT 1 FROM loan_request r WHERE r.id = request_id));
+CREATE POLICY ver ON loan_request_decision FOR SELECT TO coopasaportes_app USING (EXISTS (SELECT 1 FROM loan_request r WHERE r.id = request_id));
 -- Decide el personal que opera el producto de la petición (o una cuenta sin alcance), a su propio nombre.
-CREATE POLICY crear ON loan_request_decision FOR INSERT TO coomudh_app
+CREATE POLICY crear ON loan_request_decision FOR INSERT TO coopasaportes_app
   WITH CHECK ((SELECT ctx_staff_write()) AND decided_by = (SELECT ctx_user_id())
     AND EXISTS (SELECT 1 FROM loan_request r WHERE r.id = request_id AND ctx_product_ok(r.product_code)));
-CREATE POLICY lectura_auditor ON loan_request_decision FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY lectura_auditor ON loan_request_decision FOR SELECT TO coopasaportes_lectura USING (true);

@@ -10,7 +10,7 @@ ALTER TABLE receipt_allocation DROP CONSTRAINT sobrante_de_prestamo;
 ALTER TABLE receipt_allocation ADD CONSTRAINT sobrante_de_prestamo
   CHECK (component::text <> 'SURPLUS' OR (loan_id IS NOT NULL AND obligation_id IS NULL AND (period IS NOT NULL OR amount < 1.00)));
 
-CREATE FUNCTION tg_sobrante_historico() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_sobrante_historico() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF NEW.component::text <> 'SURPLUS' OR NEW.period IS NULL THEN RETURN NEW; END IF;
   IF NOT EXISTS (SELECT 1 FROM loan l WHERE l.id = NEW.loan_id AND l.origin = 'IMPORTADO') THEN

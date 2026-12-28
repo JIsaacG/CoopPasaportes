@@ -1,9 +1,9 @@
--- 0001 · Esquema base de COOMUDH: tipos, tablas, llaves, restricciones e índices.
+-- 0001 · Esquema base de COOPASAPORTES: tipos, tablas, llaves, restricciones e índices.
 -- Reglas: docs/seguridad/BASE_DE_DATOS.md. Una migración aplicada NUNCA se edita: los cambios van en una nueva.
--- El ejecutor (src/db/migrate.ts) abre la transacción y fija search_path = coomudh, pg_catalog.
+-- El ejecutor (src/db/migrate.ts) abre la transacción y fija search_path = coopasaportes, pg_catalog.
 
-CREATE SCHEMA coomudh;
-COMMENT ON SCHEMA coomudh IS 'Datos de la cooperativa COOMUDH. Propietario: rol de migraciones. La aplicación usa coomudh_app (sin propiedad ni BYPASSRLS).';
+CREATE SCHEMA coopasaportes;
+COMMENT ON SCHEMA coopasaportes IS 'Datos de la cooperativa COOPASAPORTES. Propietario: rol de migraciones. La aplicación usa coopasaportes_app (sin propiedad ni BYPASSRLS).';
 
 /* ───────── Dominios: dinero con precisión definida (nunca coma flotante) ───────── */
 -- Se rechaza (no se redondea en silencio) un importe con más de 2 decimales.
@@ -26,9 +26,9 @@ CREATE TYPE tipo_afiliado AS ENUM ('SOCIO', 'CLIENTE');
 CREATE TYPE estado_afiliado AS ENUM ('BORRADOR', 'ACTIVO', 'SUSPENDIDO', 'RETIRO_EN_TRAMITE', 'RETIRADO', 'FALLECIDO');
 CREATE TYPE tipo_documento AS ENUM ('DNI', 'PASAPORTE', 'CARNET_RESIDENTE', 'OTRO');
 CREATE TYPE tipo_expediente AS ENUM ('PHOTO', 'DNI_FRONT', 'DNI_BACK', 'RTN');
-CREATE TYPE tipo_mov_ahorro AS ENUM ('APORTE', 'RETIRO', 'DIVIDENDO', 'NAVIDENO', 'RETIRO_NAVIDENO');
+CREATE TYPE tipo_mov_ahorro AS ENUM ('APORTE', 'RETIRO', 'DIVIDENDO');
 CREATE TYPE origen_dato AS ENUM ('IMPORTADO', 'SISTEMA');
-CREATE TYPE codigo_producto AS ENUM ('NORMAL', 'RAPIDO', 'NAVIDENO', 'MORA');
+CREATE TYPE codigo_producto AS ENUM ('NORMAL');
 CREATE TYPE estado_producto AS ENUM ('DRAFT', 'APPROVED', 'ACTIVE', 'RETIRED');
 CREATE TYPE frecuencia_pago AS ENUM ('MONTHLY', 'BIWEEKLY', 'SINGLE');
 CREATE TYPE metodo_amortizacion AS ENUM ('LEVEL_PAYMENT', 'CONSTANT_CAPITAL', 'BULLET');
@@ -37,7 +37,7 @@ CREATE TYPE estado_prestamo AS ENUM ('SOLICITADO', 'EN_REVISION', 'APROBADO', 'R
 CREATE TYPE tipo_cuenta_caja AS ENUM ('CAJA', 'BANCO');
 CREATE TYPE tipo_cuenta_contable AS ENUM ('ACTIVO', 'PASIVO', 'PATRIMONIO', 'INGRESO', 'GASTO');
 CREATE TYPE metodo_pago AS ENUM ('EFECTIVO', 'DEPOSITO', 'TRANSFERENCIA', 'OTRO');
-CREATE TYPE componente_pago AS ENUM ('CONTRIBUTION', 'NAVIDENO', 'FEES', 'LATE', 'INTEREST', 'CAPITAL');
+CREATE TYPE componente_pago AS ENUM ('CONTRIBUTION', 'FEES', 'LATE', 'INTEREST', 'CAPITAL');
 CREATE TYPE estado_obligacion AS ENUM ('PENDIENTE', 'PARCIAL', 'PAGADA');
 CREATE TYPE estado_cierre AS ENUM ('BORRADOR', 'CONFIRMADO');
 CREATE TYPE resultado_auditoria AS ENUM ('OK', 'DENEGADO', 'ERROR');
@@ -285,13 +285,10 @@ CREATE TABLE ledger_account (
 INSERT INTO ledger_account (code, name, kind) VALUES
   ('CARTERA_CREDITOS', 'Cartera de créditos', 'ACTIVO'),
   ('INTERESES_POR_COBRAR', 'Intereses por cobrar', 'ACTIVO'),
-  ('MORA_POR_COBRAR', 'Mora por cobrar', 'ACTIVO'),
   ('APORTACIONES_AFILIADOS', 'Aportaciones de afiliados', 'PASIVO'),
-  ('AHORRO_NAVIDENO', 'Ahorro navideño', 'PASIVO'),
   ('UTILIDADES_DEL_PERIODO', 'Utilidades del período', 'PATRIMONIO'),
   ('FONDOS_APERTURA', 'Fondos de apertura', 'PATRIMONIO'),
   ('INGRESO_INTERESES', 'Ingreso por intereses', 'INGRESO'),
-  ('INGRESO_MORA', 'Ingreso por mora', 'INGRESO'),
   ('INGRESO_GASTOS_ADMINISTRATIVOS', 'Ingreso por gastos administrativos', 'INGRESO');
 
 /* ───────── Eventos y contabilidad (solo inserción) ───────── */
@@ -454,7 +451,7 @@ CREATE TABLE loan_schedule_row (
   PRIMARY KEY (loan_id, n)
 );
 
--- Tabla real del préstamo (método COOMUDH): período por período. Cada cambio queda en row_history.
+-- Tabla real del préstamo: período por período. Cada cambio queda en row_history.
 CREATE TABLE loan_ledger_line (
   loan_id uuid NOT NULL REFERENCES loan (id),
   n integer NOT NULL CHECK (n > 0),
@@ -527,7 +524,7 @@ CREATE TABLE receipt_allocation (
   period integer CHECK (period > 0),
   PRIMARY KEY (receipt_id, line_no),
   CONSTRAINT linea_de_prestamo CHECK (component NOT IN ('CAPITAL', 'INTEREST', 'LATE', 'FEES') OR loan_id IS NOT NULL),
-  CONSTRAINT linea_de_ahorro CHECK (component NOT IN ('CONTRIBUTION', 'NAVIDENO') OR loan_id IS NULL)
+  CONSTRAINT linea_de_ahorro CHECK (component <> 'CONTRIBUTION' OR loan_id IS NULL)
 );
 CREATE INDEX receipt_allocation_loan_idx ON receipt_allocation (loan_id);
 

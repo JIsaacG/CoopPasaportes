@@ -49,7 +49,7 @@ END $$;
 CREATE TRIGGER recibo_inmutable BEFORE UPDATE ON receipt FOR EACH ROW EXECUTE FUNCTION tg_recibo_inmutable();
 
 -- Al registrar el reverso se marca el recibo; el reverso debe ser el asiento espejo del original.
-CREATE FUNCTION tg_reverso_de_recibo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_reverso_de_recibo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_entry uuid;
 BEGIN
   SELECT journal_entry_id INTO v_entry FROM receipt WHERE id = NEW.receipt_id;
@@ -62,7 +62,7 @@ END $$;
 CREATE TRIGGER reverso_de_recibo AFTER INSERT ON receipt_reversal FOR EACH ROW EXECUTE FUNCTION tg_reverso_de_recibo();
 
 /* ───────── Partida doble: cada asiento cuadra al confirmar la transacción ───────── */
-CREATE FUNCTION tg_asiento_cuadrado() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_asiento_cuadrado() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_entry uuid; v_lines integer; v_dr numeric; v_cr numeric; v_rev uuid; v_bad integer;
 BEGIN
   IF TG_TABLE_NAME = 'journal_entry' THEN v_entry := NEW.id; ELSE v_entry := NEW.entry_id; END IF;
@@ -91,7 +91,7 @@ CREATE CONSTRAINT TRIGGER asiento_cuadrado AFTER INSERT ON journal_line DEFERRAB
   FOR EACH ROW EXECUTE FUNCTION tg_asiento_cuadrado();
 
 /* ───────── Recibo: las líneas suman el total ───────── */
-CREATE FUNCTION tg_recibo_cuadra() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_recibo_cuadra() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_id uuid; v_total numeric; v_sum numeric;
 BEGIN
   IF TG_TABLE_NAME = 'receipt' THEN v_id := NEW.id; ELSE v_id := NEW.receipt_id; END IF;
@@ -106,16 +106,15 @@ CREATE CONSTRAINT TRIGGER recibo_cuadra AFTER INSERT ON receipt DEFERRABLE INITI
 CREATE CONSTRAINT TRIGGER recibo_cuadra AFTER INSERT ON receipt_allocation DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION tg_recibo_cuadra();
 
 /* ───────── Ahorro: un movimiento del sistema no deja saldo negativo ───────── */
-CREATE FUNCTION tg_ahorro_no_negativo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
-DECLARE v_regular numeric; v_navideno numeric;
+CREATE FUNCTION tg_ahorro_no_negativo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
+DECLARE v_regular numeric;
 BEGIN
   IF NEW.source <> 'SISTEMA' THEN RETURN NULL; END IF;
-  SELECT coalesce(sum(CASE kind WHEN 'APORTE' THEN amount WHEN 'DIVIDENDO' THEN amount WHEN 'RETIRO' THEN -amount ELSE 0 END), 0),
-         coalesce(sum(CASE kind WHEN 'NAVIDENO' THEN amount WHEN 'RETIRO_NAVIDENO' THEN -amount ELSE 0 END), 0)
-    INTO v_regular, v_navideno
+  SELECT coalesce(sum(CASE kind WHEN 'APORTE' THEN amount WHEN 'DIVIDENDO' THEN amount WHEN 'RETIRO' THEN -amount ELSE 0 END), 0)
+    INTO v_regular
     FROM savings_move WHERE member_id = NEW.member_id AND reversal_receipt_id IS NULL;
-  IF v_regular < 0 OR v_navideno < 0 THEN
-    RAISE EXCEPTION 'El movimiento deja al afiliado con saldo negativo (aportaciones %, navideño %)', v_regular, v_navideno
+  IF v_regular < 0 THEN
+    RAISE EXCEPTION 'El movimiento deja al afiliado con saldo negativo (aportaciones %)', v_regular
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NULL;
@@ -129,7 +128,7 @@ CREATE VIEW treasury_balance WITH (security_barrier, security_invoker) AS
   FROM treasury_account t LEFT JOIN journal_line l ON l.account = 'TESORERIA:' || t.code
   GROUP BY t.id, t.code;
 
-CREATE FUNCTION tg_cuenta_caja() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_cuenta_caja() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_balance numeric;
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -178,7 +177,7 @@ END $$;
 CREATE TRIGGER producto_versionado BEFORE UPDATE ON product_version FOR EACH ROW EXECUTE FUNCTION tg_producto_versionado();
 
 /* ───────── Préstamos: transiciones válidas y condiciones congeladas ───────── */
-CREATE FUNCTION tg_prestamo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_prestamo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_ok boolean;
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -225,7 +224,7 @@ CREATE TRIGGER prestamo_alta BEFORE INSERT ON loan FOR EACH ROW EXECUTE FUNCTION
 CREATE TRIGGER prestamo_cambio BEFORE UPDATE ON loan FOR EACH ROW EXECUTE FUNCTION tg_prestamo();
 
 -- El plan de pagos se fija al desembolsar (salvo al crear el préstamo en la misma transacción, como en una importación).
-CREATE FUNCTION tg_plan_fijo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_plan_fijo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_loan uuid; v_status estado_prestamo; v_txid bigint;
 BEGIN
   IF TG_OP = 'DELETE' THEN v_loan := OLD.loan_id; ELSE v_loan := NEW.loan_id; END IF;
@@ -239,7 +238,7 @@ END $$;
 CREATE TRIGGER plan_fijo BEFORE INSERT OR UPDATE OR DELETE ON loan_schedule_row FOR EACH ROW EXECUTE FUNCTION tg_plan_fijo();
 
 -- Aprobación doble: el aprobador no es quien solicitó.
-CREATE FUNCTION tg_aprobacion() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_aprobacion() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM loan l WHERE l.id = NEW.loan_id AND l.origin = 'SISTEMA' AND l.requested_by = NEW.approver) THEN
     RAISE EXCEPTION 'Quien solicita un crédito no puede aprobarlo' USING ERRCODE = 'integrity_constraint_violation';
@@ -249,7 +248,7 @@ END $$;
 CREATE TRIGGER aprobacion_separada BEFORE INSERT ON loan_approval FOR EACH ROW EXECUTE FUNCTION tg_aprobacion();
 
 /* ───────── Cierres: un cierre confirmado no cambia y los períodos no se solapan ───────── */
-CREATE FUNCTION tg_cierre() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_cierre() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.status = 'CONFIRMADO' THEN
     RAISE EXCEPTION 'El cierre % está confirmado y no se modifica', OLD.label USING ERRCODE = 'integrity_constraint_violation';
@@ -263,7 +262,7 @@ BEGIN
 END $$;
 CREATE TRIGGER cierre BEFORE INSERT OR UPDATE ON closing FOR EACH ROW EXECUTE FUNCTION tg_cierre();
 
-CREATE FUNCTION tg_fila_de_cierre() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_fila_de_cierre() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM closing c WHERE c.id = NEW.closing_id AND c.status = 'CONFIRMADO' AND c.created_txid <> txid_current()) THEN
     RAISE EXCEPTION 'Las filas de un cierre confirmado no se modifican' USING ERRCODE = 'integrity_constraint_violation';
@@ -298,7 +297,7 @@ BEGIN
 END $$;
 
 /* ───────── Historial: toda modificación de una fila de estado queda registrada ───────── */
-CREATE FUNCTION tg_historial() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_historial() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_old jsonb := to_jsonb(OLD); v_new jsonb; v_pk text;
 BEGIN
   IF TG_OP = 'UPDATE' THEN v_new := to_jsonb(NEW); END IF;
@@ -332,14 +331,14 @@ CREATE FUNCTION audit_canonical(a audit_log) RETURNS bytea LANGUAGE sql IMMUTABL
 $$;
 
 -- Último eslabón de la cadena, serializado con un bloqueo de la transacción.
-CREATE FUNCTION audit_chain_tail(OUT prev_hash bytea, OUT pos bigint) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION audit_chain_tail(OUT prev_hash bytea, OUT pos bigint) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtext('coomudh.audit_log'));
+  PERFORM pg_advisory_xact_lock(hashtext('coopasaportes.audit_log'));
   SELECT a.hash, a.chain_pos INTO prev_hash, pos FROM audit_log a ORDER BY a.chain_pos DESC NULLS LAST LIMIT 1;
 END $$;
 
 -- Se ejecuta con los privilegios de quien inserta: así distingue a la aplicación del propietario (importación histórica).
-CREATE FUNCTION tg_auditoria() RETURNS trigger LANGUAGE plpgsql SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_auditoria() RETURNS trigger LANGUAGE plpgsql SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_tail record;
 BEGIN
   IF current_user::text <> (SELECT r.rolname::text FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE c.oid = TG_RELID) THEN
@@ -358,7 +357,7 @@ CREATE TRIGGER auditoria BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTIO
 
 -- Verifica la cadena completa. Detecta alteraciones hechas incluso por el propietario (salvo que reescriba toda la cadena:
 -- para eso existe la copia externa con el último hash publicado).
-CREATE FUNCTION audit_verify() RETURNS TABLE (chain_pos bigint, problem text) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION audit_verify() RETURNS TABLE (chain_pos bigint, problem text) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE r audit_log; v_prev hash_sha256; v_expected_pos bigint := 1;
 BEGIN
   FOR r IN SELECT * FROM audit_log ORDER BY audit_log.chain_pos LOOP
@@ -375,11 +374,6 @@ CREATE VIEW reconciliation WITH (security_barrier, security_invoker) AS
          (SELECT coalesce(sum(CASE kind WHEN 'RETIRO' THEN -amount WHEN 'APORTE' THEN amount WHEN 'DIVIDENDO' THEN amount ELSE 0 END), 0)
             FROM savings_move WHERE reversal_receipt_id IS NULL)::numeric AS segun_registros,
          (SELECT coalesce(sum(credit - debit), 0) FROM journal_line WHERE account = 'APORTACIONES_AFILIADOS')::numeric AS segun_contabilidad
-  UNION ALL
-  SELECT 'AHORRO_NAVIDENO',
-         (SELECT coalesce(sum(CASE kind WHEN 'NAVIDENO' THEN amount WHEN 'RETIRO_NAVIDENO' THEN -amount ELSE 0 END), 0)
-            FROM savings_move WHERE reversal_receipt_id IS NULL),
-         (SELECT coalesce(sum(credit - debit), 0) FROM journal_line WHERE account = 'AHORRO_NAVIDENO')
   UNION ALL
   SELECT 'CARTERA_CREDITOS',
          (SELECT coalesce(sum(principal - paid_capital), 0) FROM loan WHERE status = 'DESEMBOLSADO'),

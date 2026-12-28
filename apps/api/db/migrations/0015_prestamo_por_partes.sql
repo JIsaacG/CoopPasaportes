@@ -2,7 +2,7 @@
 -- Decisión de la cooperativa (4-dic-2026): por falta de capital, la gerencia aprueba un préstamo (p. ej. L 80,000) pero solo
 -- puede entregar una parte (L 30,000); el resto se entrega cuando haya dinero. El plazo se fija al principio y todo se calcula
 -- sobre lo entregado: cada entrega suma al saldo desde su día (ese mes paga interés por días; desde el siguiente, el mes
--- completo) y la cuota de los meses que faltan se recalcula sin mover la fecha final. Solo método COOMUDH (sin gastos).
+-- completo) y la cuota de los meses que faltan se recalcula sin mover la fecha final. Solo método COOPASAPORTES (sin gastos).
 -- Cada entrega es un movimiento de solo inserción con su asiento (carga a la cartera lo entregado). La primera es la del
 -- desembolso (misma fecha y cuenta). La suma de las entregas vigentes no pasa de lo aprobado. Una entrega posterior se corrige
 -- con un reverso vinculado (loan_draw_reversal): solo la última, solo gerencia, con el asiento espejo y motivo. Lo que falta
@@ -40,13 +40,13 @@ CREATE TABLE loan_draw_reversal (
 );
 COMMENT ON TABLE loan_draw_reversal IS 'Anulación de una entrega posterior: la última, por gerencia, con el asiento espejo del de la entrega.';
 
-CREATE FUNCTION entrega_vigente(p_draw uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION entrega_vigente(p_draw uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
   SELECT NOT EXISTS (SELECT 1 FROM loan_draw_reversal r WHERE r.draw_id = p_draw)
 $$;
 
 -- Coherencia de cada entrega con su préstamo y su asiento. Sin sesión (propietario: importación) no se exige que el préstamo
 -- siga vigente ni abierto, porque se cargan préstamos ya terminados.
-CREATE FUNCTION tg_entrega() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_entrega() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE l loan%ROWTYPE; v_total numeric; v_last date; v_cartera numeric; v_caja numeric; v_session boolean := ctx_user_id() IS NOT NULL;
 BEGIN
   SELECT * INTO l FROM loan WHERE id = NEW.loan_id FOR UPDATE;
@@ -84,7 +84,7 @@ CREATE TRIGGER solo_insercion BEFORE UPDATE OR DELETE ON loan_draw FOR EACH ROW 
 CREATE TRIGGER solo_insercion_truncate BEFORE TRUNCATE ON loan_draw FOR EACH STATEMENT EXECUTE FUNCTION tg_solo_insercion();
 
 -- Solo la última entrega vigente, nunca la del desembolso, con el asiento espejo del suyo; en una sesión, solo gerencia.
-CREATE FUNCTION tg_reverso_entrega() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_reverso_entrega() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE d loan_draw%ROWTYPE; v_reverses uuid;
 BEGIN
   SELECT * INTO d FROM loan_draw WHERE id = NEW.draw_id;
@@ -114,7 +114,7 @@ ALTER TABLE loan ADD CONSTRAINT entregas_cerradas_con_motivo CHECK (
   OR (draws_closed_at IS NOT NULL AND draws_closed_by IS NOT NULL AND length(btrim(draws_closed_reason)) >= 10
       AND status IN ('DESEMBOLSADO', 'CANCELADO_POR_PAGO')));
 
-CREATE FUNCTION tg_entregas_cerradas() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_entregas_cerradas() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF (NEW.draws_closed_at, NEW.draws_closed_by, NEW.draws_closed_reason) IS NOT DISTINCT FROM (OLD.draws_closed_at, OLD.draws_closed_by, OLD.draws_closed_reason) THEN
     RETURN NEW;
@@ -135,7 +135,7 @@ CREATE TRIGGER entregas_cerradas BEFORE UPDATE OF draws_closed_at, draws_closed_
 /* ───────── Tabla real: lo entregado en el período ───────── */
 ALTER TABLE loan_ledger_line ADD COLUMN drawn dinero_no_neg NOT NULL DEFAULT 0;
 
-CREATE FUNCTION tg_linea_con_entrega() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_linea_con_entrega() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM loan_draw d WHERE d.loan_id = OLD.loan_id AND d.period = OLD.n AND entrega_vigente(d.id)) THEN
     RAISE EXCEPTION 'La fila % de la tabla real tiene una entrega vigente: no se borra', OLD.n USING ERRCODE = 'integrity_constraint_violation';
@@ -150,11 +150,6 @@ CREATE OR REPLACE VIEW reconciliation WITH (security_barrier, security_invoker) 
          (SELECT coalesce(sum(CASE kind WHEN 'RETIRO' THEN -amount WHEN 'APORTE' THEN amount WHEN 'DIVIDENDO' THEN amount ELSE 0 END), 0)
             FROM savings_move WHERE reversal_receipt_id IS NULL)::numeric AS segun_registros,
          (SELECT coalesce(sum(credit - debit), 0) FROM journal_line WHERE account = 'APORTACIONES_AFILIADOS')::numeric AS segun_contabilidad
-  UNION ALL
-  SELECT 'AHORRO_NAVIDENO',
-         (SELECT coalesce(sum(CASE kind WHEN 'NAVIDENO' THEN amount WHEN 'RETIRO_NAVIDENO' THEN -amount ELSE 0 END), 0)
-            FROM savings_move WHERE reversal_receipt_id IS NULL),
-         (SELECT coalesce(sum(credit - debit), 0) FROM journal_line WHERE account = 'AHORRO_NAVIDENO')
   UNION ALL
   SELECT 'CARTERA_CREDITOS',
          (SELECT coalesce(sum(coalesce((SELECT sum(d.amount) FROM loan_draw d WHERE d.loan_id = l.id AND entrega_vigente(d.id)), l.principal) - l.paid_capital), 0)
@@ -171,17 +166,17 @@ $$;
 /* ───────── Privilegios y RLS ───────── */
 ALTER TABLE loan_draw ENABLE ROW LEVEL SECURITY;
 ALTER TABLE loan_draw_reversal ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT ON loan_draw, loan_draw_reversal TO coomudh_app;
-GRANT SELECT ON loan_draw, loan_draw_reversal TO coomudh_lectura;
-GRANT EXECUTE ON FUNCTION entrega_vigente(uuid) TO coomudh_app, coomudh_lectura;
+GRANT SELECT, INSERT ON loan_draw, loan_draw_reversal TO coopasaportes_app;
+GRANT SELECT ON loan_draw, loan_draw_reversal TO coopasaportes_lectura;
+GRANT EXECUTE ON FUNCTION entrega_vigente(uuid) TO coopasaportes_app, coopasaportes_lectura;
 
 -- Las ve quien ve el préstamo (el socio, las suyas). Entrega el personal que opera el producto, a su propio nombre.
-CREATE POLICY ver ON loan_draw FOR SELECT TO coomudh_app USING (EXISTS (SELECT 1 FROM loan l WHERE l.id = loan_id));
-CREATE POLICY crear ON loan_draw FOR INSERT TO coomudh_app
+CREATE POLICY ver ON loan_draw FOR SELECT TO coopasaportes_app USING (EXISTS (SELECT 1 FROM loan l WHERE l.id = loan_id));
+CREATE POLICY crear ON loan_draw FOR INSERT TO coopasaportes_app
   WITH CHECK ((SELECT ctx_staff_write()) AND ctx_loan_ok(loan_id) AND created_by = (SELECT ctx_user_id())::text);
-CREATE POLICY lectura_auditor ON loan_draw FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY lectura_auditor ON loan_draw FOR SELECT TO coopasaportes_lectura USING (true);
 
-CREATE POLICY ver ON loan_draw_reversal FOR SELECT TO coomudh_app USING (EXISTS (SELECT 1 FROM loan_draw d WHERE d.id = draw_id));
-CREATE POLICY crear ON loan_draw_reversal FOR INSERT TO coomudh_app
+CREATE POLICY ver ON loan_draw_reversal FOR SELECT TO coopasaportes_app USING (EXISTS (SELECT 1 FROM loan_draw d WHERE d.id = draw_id));
+CREATE POLICY crear ON loan_draw_reversal FOR INSERT TO coopasaportes_app
   WITH CHECK ((SELECT ctx_approver()) AND reversed_by = (SELECT ctx_user_id())::text AND EXISTS (SELECT 1 FROM loan_draw d WHERE d.id = draw_id AND ctx_loan_ok(d.loan_id)));
-CREATE POLICY lectura_auditor ON loan_draw_reversal FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY lectura_auditor ON loan_draw_reversal FOR SELECT TO coopasaportes_lectura USING (true);

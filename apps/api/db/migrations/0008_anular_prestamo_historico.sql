@@ -7,7 +7,7 @@
 ALTER TYPE estado_prestamo ADD VALUE IF NOT EXISTS 'ANULADO';
 
 /* ───────── Préstamos: transiciones válidas (0002) + anulación de un préstamo histórico ───────── */
-CREATE OR REPLACE FUNCTION tg_prestamo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE OR REPLACE FUNCTION tg_prestamo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_ok boolean;
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -65,7 +65,7 @@ BEGIN
 END $$;
 
 -- El plan de pagos tampoco cambia en un préstamo anulado.
-CREATE OR REPLACE FUNCTION tg_plan_fijo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE OR REPLACE FUNCTION tg_plan_fijo() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE v_loan uuid; v_status text; v_txid bigint;
 BEGIN
   IF TG_OP = 'DELETE' THEN v_loan := OLD.loan_id; ELSE v_loan := NEW.loan_id; END IF;

@@ -7,17 +7,17 @@
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'coomudh_respaldo') THEN
-    CREATE ROLE coomudh_respaldo NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'coopasaportes_respaldo') THEN
+    CREATE ROLE coopasaportes_respaldo NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
   END IF;
 END $$;
 
-GRANT USAGE ON SCHEMA coomudh TO coomudh_respaldo;
-GRANT SELECT ON ALL TABLES IN SCHEMA coomudh TO coomudh_respaldo;
-GRANT SELECT ON ALL SEQUENCES IN SCHEMA coomudh TO coomudh_respaldo;
-GRANT SELECT ON public.coomudh_schema_migrations TO coomudh_respaldo;
+GRANT USAGE ON SCHEMA coopasaportes TO coopasaportes_respaldo;
+GRANT SELECT ON ALL TABLES IN SCHEMA coopasaportes TO coopasaportes_respaldo;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA coopasaportes TO coopasaportes_respaldo;
+GRANT SELECT ON public.coopasaportes_schema_migrations TO coopasaportes_respaldo;
 -- Verificar la cadena de la bitácora al respaldar y guardar su último hash fuera de Neon (copia externa, BASE_DE_DATOS.md §4).
-GRANT EXECUTE ON FUNCTION audit_verify() TO coomudh_respaldo;
+GRANT EXECUTE ON FUNCTION audit_verify() TO coopasaportes_respaldo;
 -- Las tablas y secuencias de migraciones futuras también entran en el respaldo sin otra migración.
-ALTER DEFAULT PRIVILEGES IN SCHEMA coomudh GRANT SELECT ON TABLES TO coomudh_respaldo;
-ALTER DEFAULT PRIVILEGES IN SCHEMA coomudh GRANT SELECT ON SEQUENCES TO coomudh_respaldo;
+ALTER DEFAULT PRIVILEGES IN SCHEMA coopasaportes GRANT SELECT ON TABLES TO coopasaportes_respaldo;
+ALTER DEFAULT PRIVILEGES IN SCHEMA coopasaportes GRANT SELECT ON SEQUENCES TO coopasaportes_respaldo;

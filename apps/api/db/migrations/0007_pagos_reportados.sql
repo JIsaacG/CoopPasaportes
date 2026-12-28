@@ -10,13 +10,13 @@
 
 /* ───────── Cuenta fija de cada producto para los pagos del portal ───────── */
 ALTER TABLE settings ADD COLUMN portal_accounts jsonb NOT NULL DEFAULT '{}'
-  CONSTRAINT cuentas_del_portal CHECK (jsonb_typeof(portal_accounts) = 'object' AND portal_accounts - ARRAY['SPIN_OFF', 'PRESTAMO_GENERAL', 'AHORRO_NAVIDENO'] = '{}'::jsonb);
+  CONSTRAINT cuentas_del_portal CHECK (jsonb_typeof(portal_accounts) = 'object' AND portal_accounts - ARRAY['PRESTAMO_GENERAL'] = '{}'::jsonb);
 
 /* ───────── Pago reportado ───────── */
 CREATE TABLE payment_report (
   id uuid PRIMARY KEY,
   member_id uuid NOT NULL REFERENCES member (id),
-  kind text NOT NULL CONSTRAINT tipo_de_pago CHECK (kind IN ('CUOTA', 'ABONO', 'APORTACION', 'NAVIDENO')),
+  kind text NOT NULL CONSTRAINT tipo_de_pago CHECK (kind IN ('CUOTA', 'ABONO', 'APORTACION')),
   product_code codigo_producto NOT NULL,
   loan_id uuid REFERENCES loan (id),
   obligation_id text REFERENCES contribution_obligation (id),
@@ -31,7 +31,7 @@ CREATE TABLE payment_report (
   reported_by uuid NOT NULL REFERENCES app_user (id),
   reported_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT prestamo_del_pago CHECK ((kind IN ('CUOTA', 'ABONO')) = (loan_id IS NOT NULL)),
-  CONSTRAINT producto_del_pago CHECK (CASE kind WHEN 'APORTACION' THEN product_code = 'NORMAL' WHEN 'NAVIDENO' THEN product_code = 'NAVIDENO' ELSE true END),
+  CONSTRAINT producto_del_pago CHECK (kind <> 'APORTACION' OR product_code = 'NORMAL'),
   CONSTRAINT obligacion_de_aportacion CHECK (obligation_id IS NULL OR kind = 'APORTACION'),
   CONSTRAINT deposito_no_futuro CHECK (deposit_date <= (reported_at AT TIME ZONE 'America/Tegucigalpa')::date)
 );
@@ -39,7 +39,7 @@ CREATE INDEX payment_report_member_idx ON payment_report (member_id);
 COMMENT ON TABLE payment_report IS 'Pagos que el socio reporta desde su portal con el comprobante; no son cobros hasta que el personal los aprueba (decisión del 11-nov-2026).';
 
 -- El préstamo es del mismo afiliado, de ese producto y está vigente; la obligación es del mismo afiliado; solo los socios aportan.
-CREATE FUNCTION tg_pago_reportado_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_pago_reportado_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 BEGIN
   IF NEW.loan_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM loan l WHERE l.id = NEW.loan_id AND l.member_id = NEW.member_id AND l.product_code = NEW.product_code AND l.status = 'DESEMBOLSADO') THEN
@@ -75,7 +75,7 @@ COMMENT ON TABLE payment_report_decision IS 'Aprobación (con el recibo que se r
 
 -- El archivo que se movió es el mismo que subió el socio (misma huella). El recibo de la aprobación es del mismo afiliado y lleva
 -- ese archivo como comprobante. Si el personal corrigió el monto o la fecha de lo reportado, el motivo es obligatorio.
-CREATE FUNCTION tg_decision_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coomudh, pg_catalog AS $$
+CREATE FUNCTION tg_decision_coherente() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = coopasaportes, pg_catalog AS $$
 DECLARE p payment_report%ROWTYPE; r receipt%ROWTYPE;
 BEGIN
   SELECT * INTO p FROM payment_report WHERE id = NEW.report_id;
@@ -104,19 +104,19 @@ CREATE TRIGGER solo_insercion_truncate BEFORE TRUNCATE ON payment_report_decisio
 /* ───────── Privilegios y RLS ───────── */
 ALTER TABLE payment_report ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payment_report_decision ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT ON payment_report, payment_report_decision TO coomudh_app;
-GRANT SELECT ON payment_report, payment_report_decision TO coomudh_lectura;
+GRANT SELECT, INSERT ON payment_report, payment_report_decision TO coopasaportes_app;
+GRANT SELECT ON payment_report, payment_report_decision TO coopasaportes_lectura;
 
 -- El socio ve los suyos; el personal, todos (la bandeja de cada cuenta filtra por su producto en el servidor).
-CREATE POLICY ver ON payment_report FOR SELECT TO coomudh_app USING ((SELECT ctx_staff_read()) OR member_id = (SELECT ctx_member_id()));
+CREATE POLICY ver ON payment_report FOR SELECT TO coopasaportes_app USING ((SELECT ctx_staff_read()) OR member_id = (SELECT ctx_member_id()));
 -- Solo el propio socio reporta, a su nombre y desde su sesión: el personal registra los cobros directamente.
-CREATE POLICY crear ON payment_report FOR INSERT TO coomudh_app
+CREATE POLICY crear ON payment_report FOR INSERT TO coopasaportes_app
   WITH CHECK ((SELECT ctx_role()) = 'SOCIO' AND member_id = (SELECT ctx_member_id()) AND reported_by = (SELECT ctx_user_id()));
-CREATE POLICY lectura_auditor ON payment_report FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY lectura_auditor ON payment_report FOR SELECT TO coopasaportes_lectura USING (true);
 
-CREATE POLICY ver ON payment_report_decision FOR SELECT TO coomudh_app USING (EXISTS (SELECT 1 FROM payment_report p WHERE p.id = report_id));
+CREATE POLICY ver ON payment_report_decision FOR SELECT TO coopasaportes_app USING (EXISTS (SELECT 1 FROM payment_report p WHERE p.id = report_id));
 -- Decide el personal que opera el producto del pago (o una cuenta sin alcance), a su propio nombre.
-CREATE POLICY crear ON payment_report_decision FOR INSERT TO coomudh_app
+CREATE POLICY crear ON payment_report_decision FOR INSERT TO coopasaportes_app
   WITH CHECK ((SELECT ctx_staff_write()) AND decided_by = (SELECT ctx_user_id())
     AND EXISTS (SELECT 1 FROM payment_report p WHERE p.id = report_id AND ctx_product_ok(p.product_code)));
-CREATE POLICY lectura_auditor ON payment_report_decision FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY lectura_auditor ON payment_report_decision FOR SELECT TO coopasaportes_lectura USING (true);

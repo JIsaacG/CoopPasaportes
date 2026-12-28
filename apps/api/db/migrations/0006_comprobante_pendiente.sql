@@ -16,9 +16,9 @@ CREATE TRIGGER solo_insercion BEFORE UPDATE OR DELETE ON receipt_proof_pending F
 CREATE TRIGGER solo_insercion_truncate BEFORE TRUNCATE ON receipt_proof_pending FOR EACH STATEMENT EXECUTE FUNCTION tg_solo_insercion();
 
 ALTER TABLE receipt_proof_pending ENABLE ROW LEVEL SECURITY;
-GRANT SELECT, INSERT ON receipt_proof_pending TO coomudh_app;
-GRANT SELECT ON receipt_proof_pending TO coomudh_lectura;
-CREATE POLICY ver ON receipt_proof_pending FOR SELECT TO coomudh_app USING (EXISTS (SELECT 1 FROM receipt r WHERE r.id = receipt_id));
+GRANT SELECT, INSERT ON receipt_proof_pending TO coopasaportes_app;
+GRANT SELECT ON receipt_proof_pending TO coopasaportes_lectura;
+CREATE POLICY ver ON receipt_proof_pending FOR SELECT TO coopasaportes_app USING (EXISTS (SELECT 1 FROM receipt r WHERE r.id = receipt_id));
 -- Solo quien aprueba (gerencia) marca un cobro como pendiente; caja siempre adjunta el comprobante.
-CREATE POLICY crear ON receipt_proof_pending FOR INSERT TO coomudh_app WITH CHECK ((SELECT ctx_staff_write()) AND (SELECT ctx_approver()));
-CREATE POLICY lectura_auditor ON receipt_proof_pending FOR SELECT TO coomudh_lectura USING (true);
+CREATE POLICY crear ON receipt_proof_pending FOR INSERT TO coopasaportes_app WITH CHECK ((SELECT ctx_staff_write()) AND (SELECT ctx_approver()));
+CREATE POLICY lectura_auditor ON receipt_proof_pending FOR SELECT TO coopasaportes_lectura USING (true);
