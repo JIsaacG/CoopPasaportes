@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "installCommand": "npm install --include=dev",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "apps/web/dist",
+  "crons": [{ "path": "/api/cron/reminders", "schedule": "0 14 * * *" }]
+}
