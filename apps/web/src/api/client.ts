@@ -77,7 +77,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     }
     if (!netErr && res.status !== 502 && res.status !== 503) break;
     if (attempt === MAX_RETRIES - 1) {
-      if (netErr) throw new ApiException(0, { code: 'NETWORK', message: 'No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.' }, true);
+      if (netErr) throw new ApiException(0, { code: 'NETWORK', message: `No se pudo conectar con el servidor (${url.origin}). Revise su conexión e intente de nuevo.` }, true);
       break;
     }
     await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
