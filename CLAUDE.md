@@ -27,8 +27,35 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 
 ## Despliegue (Vercel)
 
-- `vercel.json` listo; `npm run build:vercel` empaqueta web + API en `.vercel/output`.
-- Variables necesarias en Vercel: `NODE_ENV=production`, `DATA_STORE=postgres`, `DATABASE_URL_APP`, `SESSION_SECRET`, `PII_KEY`, `PII_INDEX_KEY`, `HOSTINGER_STORAGE_URL`, `HOSTINGER_STORAGE_TOKEN`. Ver `.env.example` para la lista completa.
+`vercel.json` listo; `npm run build:vercel` empaqueta web + API en `.vercel/output` (Build Output API v3: estática + función serverless Node 22).
+
+### Pasos para vincular Vercel al repo
+
+1. En [vercel.com](https://vercel.com) → New Project → Import `JIsaacG/CoopPasaportes`.
+2. Framework: **Other** (no autodetectar); Build Command: `npm run build:vercel`; Output Directory: dejar vacío (el script escribe `.vercel/output` directamente); Install Command: `npm install --include=dev`.
+3. Agregar las variables de entorno (sección siguiente) antes del primer despliegue.
+4. Desplegar. El dominio generado (ej. `coopasaportes.vercel.app`) se usa como `APP_URL`.
+
+### Variables de entorno en Vercel (Production)
+
+| Variable | Valor | Notas |
+|---|---|---|
+| `NODE_ENV` | `production` | Vercel la pone por defecto |
+| `DATA_STORE` | `postgres` | Obligatorio para usar Neon |
+| `DATABASE_URL_APP` | cadena del pooler con login `coopasaportes_app` | La genera `aplicar.ts --guardar-en`; **nunca** la del propietario |
+| `SESSION_SECRET` | >= 32 caracteres aleatorios | `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"` |
+| `SEAL_SECRET` | >= 32 caracteres (opcional) | Si falta usa SESSION_SECRET |
+| `PII_KEY` | 32 bytes base64 | La genera `importar-excel.ts --guardar-en` o `sembrar.ts --guardar-en` |
+| `PII_INDEX_KEY` | 32 bytes base64 | Idem |
+| `HOSTINGER_STORAGE_URL` | URL https del bucket | Obligatorio en producción para adjuntos |
+| `HOSTINGER_STORAGE_TOKEN` | Token de acceso | Idem |
+| `APP_URL` | `https://<dominio>.vercel.app` | Para enlaces en correos |
+| `CRON_SECRET` | cadena aleatoria | Protege `/api/cron/reminders` |
+| `CORS_ORIGINS` | `https://<dominio>.vercel.app` | Orígenes CORS permitidos |
+
+**Opcionales** (correo SMTP): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
+
+**Nota**: sin `HOSTINGER_STORAGE_URL` / `HOSTINGER_STORAGE_TOKEN` el servidor no arranca en producción. Si la cooperativa no tiene Hostinger todavía, configurar `NODE_ENV=development` temporalmente (desactiva la validación de adjuntos).
 
 ## Inicio de la base de datos (nuevo entorno)
 
