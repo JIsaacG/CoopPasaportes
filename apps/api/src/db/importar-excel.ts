@@ -247,8 +247,9 @@ const appUrl = process.env.DATABASE_URL_APP;
 
 if (!branch) throw new Error('Falta NEON_BRANCH');
 if (!direct || !appUrl) throw new Error('Faltan DATABASE_URL_UNPOOLED y DATABASE_URL_APP (ejecute antes aplicar.ts con --guardar-en)');
-if (!rehearsal && branch !== 'main') throw new Error('Fuera de main la importación solo se ensaya (--ensayo)');
-if (branch === 'main' && !rehearsal && !flag('--confirmo-main')) throw new Error('NEON_BRANCH=main: importar exige --confirmo-main');
+const isProd = branch === 'main' || branch === 'production';
+if (!rehearsal && !isProd) throw new Error('Fuera de producción la importación solo se ensaya (--ensayo)');
+if (isProd && !rehearsal && !flag('--confirmo-main')) throw new Error(`NEON_BRANCH=${branch}: importar exige --confirmo-main`);
 
 const outIdx = process.argv.indexOf('--guardar-en');
 const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;

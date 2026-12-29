@@ -15,7 +15,7 @@ const branch = process.env.NEON_BRANCH;
 const direct = process.env.DATABASE_URL_UNPOOLED;
 if (!branch) throw new Error('Falta NEON_BRANCH');
 if (!direct) throw new Error('Falta DATABASE_URL_UNPOOLED (conexión directa del propietario)');
-if (branch === 'main' && !process.argv.includes('--confirmo-main')) throw new Error('NEON_BRANCH=main: vaciar producción exige --confirmo-main');
+if ((branch === 'main' || branch === 'production') && !process.argv.includes('--confirmo-main')) throw new Error(`NEON_BRANCH=${branch}: vaciar producción exige --confirmo-main`);
 
 const client = new pg.Client(neonClientConfig(direct));
 await client.connect();

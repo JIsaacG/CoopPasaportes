@@ -38,7 +38,7 @@ const keysOut = arg('--guardar-claves-en');
 if (!branch) throw new Error('Falta NEON_BRANCH');
 if (!direct) throw new Error('Falta DATABASE_URL_UNPOOLED (conexión directa del propietario)');
 if (!file) throw new Error('Falta --archivo <respaldo.zip>');
-if (branch === 'main' && apply && !has('--confirmo-main')) throw new Error('NEON_BRANCH=main: restaurar producción exige --confirmo-main (y un ensayo previo en otra rama)');
+if ((branch === 'main' || branch === 'production') && apply && !has('--confirmo-main')) throw new Error(`NEON_BRANCH=${branch}: restaurar producción exige --confirmo-main (y un ensayo previo en otra rama)`);
 const password = checkPassword(env.RESPALDO_CLAVE);
 const blobs: BlobStore | null = env.HOSTINGER_STORAGE_URL && env.HOSTINGER_STORAGE_TOKEN
   ? (() => {

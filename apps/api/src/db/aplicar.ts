@@ -18,7 +18,7 @@ const direct = process.env.DATABASE_URL_UNPOOLED;
 const pooled = process.env.DATABASE_URL;
 if (!direct || !pooled) throw new Error('Faltan DATABASE_URL y DATABASE_URL_UNPOOLED (cargue el .env de la rama con --env-file)');
 if (!branch) throw new Error('Falta NEON_BRANCH');
-if (branch === 'main' && !process.argv.includes('--confirmo-main')) throw new Error('NEON_BRANCH=main: migrar producción exige --confirmo-main (y haberlo probado antes en una rama)');
+if ((branch === 'main' || branch === 'production') && !process.argv.includes('--confirmo-main')) throw new Error(`NEON_BRANCH=${branch}: migrar producción exige --confirmo-main (y haberlo probado antes en una rama)`);
 const outIdx = process.argv.indexOf('--guardar-en');
 const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;
 const bkIdx = process.argv.indexOf('--respaldo-en');

@@ -24,7 +24,7 @@ const branch = process.env.NEON_BRANCH;
 const direct = process.env.DATABASE_URL_UNPOOLED;
 const app = process.env.DATABASE_URL_APP;
 if (!branch) throw new Error('Falta NEON_BRANCH');
-if (branch === 'main' && !process.argv.includes('--confirmo-main')) throw new Error('NEON_BRANCH=main: sembrar datos ficticios en producción exige --confirmo-main');
+if ((branch === 'main' || branch === 'production') && !process.argv.includes('--confirmo-main')) throw new Error(`NEON_BRANCH=${branch}: sembrar datos ficticios en producción exige --confirmo-main`);
 if (!direct || !app) throw new Error('Faltan DATABASE_URL_UNPOOLED y DATABASE_URL_APP (ejecute antes aplicar.ts con --guardar-en)');
 const outIdx = process.argv.indexOf('--guardar-en');
 const out = outIdx > 0 ? process.argv[outIdx + 1] : undefined;

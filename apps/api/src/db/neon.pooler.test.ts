@@ -39,7 +39,7 @@ describe.skipIf(!APP_URL || !OWNER_URL)('Neon: login de la API por el pooler', (
 
   beforeAll(async () => {
     const branch = process.env.NEON_BRANCH;
-    if (!branch || branch === 'main') throw new Error('Estas pruebas escriben datos: NEON_BRANCH debe ser una rama de pruebas, nunca "main"');
+    if (!branch || branch === 'main' || branch === 'production') throw new Error('Estas pruebas escriben datos: NEON_BRANCH debe ser una rama de pruebas, nunca producción');
     owner = new pg.Client(neonClientConfig(OWNER_URL!));
     await owner.connect();
     await owner.query('SET search_path = coopasaportes, public');

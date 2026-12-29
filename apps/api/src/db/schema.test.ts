@@ -26,7 +26,7 @@ async function openDb(): Promise<Db> {
     return { query: (s, p) => lite.query(s, p), exec: (s) => lite.exec(s), close: () => lite.close() };
   }
   const branch = process.env.NEON_BRANCH;
-  if (!branch || branch === 'main') throw new Error('SCHEMA_TEST_NEON solo contra una rama de pruebas: defina NEON_BRANCH con su nombre (nunca "main")');
+  if (!branch || branch === 'main' || branch === 'production') throw new Error('SCHEMA_TEST_NEON solo contra una rama de pruebas: defina NEON_BRANCH con su nombre (nunca producción)');
   const client = new pgDriver.Client(neonClientConfig(url));
   await client.connect();
   const [{ n }] = (await client.query<{ n: number }>("SELECT count(*)::int AS n FROM pg_namespace WHERE nspname = 'coopasaportes'")).rows as [{ n: number }];

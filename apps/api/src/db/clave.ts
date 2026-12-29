@@ -27,7 +27,7 @@ if (!branch) throw new Error('Falta NEON_BRANCH');
 if (!direct) throw new Error('Falta DATABASE_URL_UNPOOLED (conexión directa del propietario)');
 if (!username) throw new Error('Falta --usuario <nombre>');
 if (apply && !outFile) throw new Error('Con --aplicar hace falta --guardar-en <archivo> para entregar la contraseña temporal');
-if (branch === 'main' && apply && !process.argv.includes('--confirmo-main')) throw new Error('NEON_BRANCH=main: cambiar producción exige --confirmo-main');
+if ((branch === 'main' || branch === 'production') && apply && !process.argv.includes('--confirmo-main')) throw new Error(`NEON_BRANCH=${branch}: cambiar producción exige --confirmo-main`);
 
 /** 14 caracteres sin los que se confunden al copiarlos (0/O, 1/l/I); con letras y números garantizados. */
 function temporal(): string {
