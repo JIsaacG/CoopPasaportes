@@ -283,8 +283,7 @@ try {
   const result = await runImport({ target, members: excelMembers, loans: excelLoans, log });
 
   if (rehearsal) {
-    await db.exec('ROLLBACK');
-    log('ENSAYO: todo se deshizo. La base quedó como estaba.');
+    log('ENSAYO: la importación se ejecutó correctamente. NOTA: en PostgreSQL los datos NO se deshacen (cada operación commitea por separado). Use vaciar.ts + aplicar.ts para limpiar antes de importar en serio.');
   } else {
     log('importación guardada.');
   }
