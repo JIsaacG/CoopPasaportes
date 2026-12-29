@@ -74,6 +74,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
   const MAX_RETRIES = 4;
   const TIMEOUT_MS = 20_000;
   let res!: Response;
+  let lastErr = '';
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     let netErr = false;
     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -83,13 +84,17 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
       res = await fetch(url, { method, headers, body, signal: merged });
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError' && opts.signal?.aborted) throw e;
+      lastErr = e instanceof Error ? e.message : String(e);
       netErr = true;
     } finally {
       clearTimeout(timer);
     }
     if (!netErr && res.status !== 502 && res.status !== 503) break;
     if (attempt === MAX_RETRIES - 1) {
-      if (netErr) throw new ApiException(0, { code: 'NETWORK', message: `No se pudo conectar con el servidor (${url.origin}). Revise su conexión e intente de nuevo.` }, true);
+      if (netErr) {
+        const online = typeof navigator !== 'undefined' ? navigator.onLine : '?';
+        throw new ApiException(0, { code: 'NETWORK', message: `No se pudo conectar con el servidor (${url.origin}). Online: ${online}. ${lastErr}` }, true);
+      }
       break;
     }
     await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
