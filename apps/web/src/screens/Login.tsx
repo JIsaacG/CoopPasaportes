@@ -7,6 +7,7 @@ import { Alert, Button, Card, ErrorBox } from '../ui/basic';
 import { TextField } from '../ui/Field';
 import { useToast } from '../ui/Toast';
 import { LogoPrincipal } from '../ui/Logo';
+import { Activate } from './Activate';
 
 export function Login() {
   const { login } = useAuth();
@@ -14,14 +15,17 @@ export function Login() {
   const [password, setP] = useState('');
   const [error, setError] = useState<ApiException | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showActivate, setShowActivate] = useState(false);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  if (showActivate) return <Activate onBack={() => setShowActivate(false)} />;
+
+  async function doLogin() {
     if (busy) return;
     setBusy(true);
     setError(null);
     try { await login(username.trim(), password); } catch (x) { setError(ApiException.from(x)); } finally { setBusy(false); }
   }
+  function submit(e: FormEvent) { e.preventDefault(); void doLogin(); }
   return (
     <div className="login-wrap">
       <Card className="login-card">
@@ -33,10 +37,13 @@ export function Login() {
             error={error?.fields?.username} />
           <TextField label="Contraseña" type="password" value={password} onChange={setP} required autoComplete="current-password"
             error={error?.fields?.password} />
-          {error && <ErrorBox error={error} />}
+          {error && <ErrorBox error={error} onRetry={error.retryable ? doLogin : undefined} />}
           <Button type="submit" variant="primary" size="lg" busy={busy} disabled={!username || !password}>{busy ? 'Entrando…' : 'Entrar'}</Button>
         </form>
-        <Alert tone="info" title="Entorno de pruebas">Aquí solo hay datos ficticios. No escriba información real.</Alert>
+        <div style={{ textAlign: 'center', marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
+          <p className="muted" style={{ fontSize: '0.9rem', margin: '0 0 8px' }}>¿Primera vez en el portal?</p>
+          <Button variant="ghost" onClick={() => setShowActivate(true)}>Activar mi cuenta</Button>
+        </div>
       </Card>
     </div>
   );

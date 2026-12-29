@@ -19,6 +19,7 @@ import { paymentReportRoutes } from './routes/paymentReports.js';
 import { loanRequestRoutes } from './routes/loanRequests.js';
 import { reminderRoutes } from './routes/reminders.js';
 import { userRoutes } from './routes/users.js';
+import { activationRoutes } from './routes/activation.js';
 import type { Deps } from './routes/kit.js';
 import type { Backend } from './core/backend.js';
 import { PgBackend } from './db/backend.js';
@@ -27,7 +28,7 @@ import type { DataStore } from './store/types.js';
 export interface BuiltApp { app: FastifyInstance; deps: Deps }
 
 // /api/cron/* no usa sesión: cada ruta valida la clave CRON_SECRET.
-const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/health', '/api/cron/reminders']);
+const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/health', '/api/cron/reminders', '/api/auth/activate', '/api/auth/activate/otp', '/api/auth/activate/complete']);
 const ALLOWED_WHEN_MUST_CHANGE = new Set(['/api/auth/me', '/api/auth/change-password', '/api/auth/logout']);
 
 export async function buildApp(opts: { store: DataStore | Backend; config: Config; clock?: () => Date; exec?: CommandExecutor; mailer?: Mailer | null }): Promise<BuiltApp> {
@@ -88,5 +89,6 @@ export async function buildApp(opts: { store: DataStore | Backend; config: Confi
   loanRequestRoutes(app, deps);
   reminderRoutes(app, deps);
   userRoutes(app, deps);
+  activationRoutes(app, deps);
   return { app, deps };
 }

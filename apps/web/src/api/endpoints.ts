@@ -129,6 +129,10 @@ export const api = {
     return r;
   },
   reauth: (password: string) => post<unknown>('/auth/reauth', { password }),
+  activateCheck: (doc_number: string) => post<{ member_id: string; name: string }>('/auth/activate', { doc_number }),
+  activateOtp: (doc_number: string, email: string) => post<{ sent: boolean; email_masked: string }>('/auth/activate/otp', { doc_number, email }),
+  activateComplete: (doc_number: string, otp: string, password: string, email: string) => post<{ activated: boolean; username: string; display_name: string }>('/auth/activate/complete', { doc_number, otp, password, email }),
+  unlockActivation: (memberId: string) => put<{ unlocked: boolean }>(`/members/${memberId}/unlock-activation`),
   syncStatus: () => get<Obj>('/sync/status'),
 
   /* afiliados */

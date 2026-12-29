@@ -65,12 +65,22 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     const payload = { ...(opts.body as object | undefined), ...(opts.idempotencyKey ? { idempotency_key: opts.idempotencyKey } : {}) };
     body = JSON.stringify(payload);
   }
-  let res: Response;
-  try {
-    res = await fetch(url, { method, headers, body, signal: opts.signal });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ApiException(0, { code: 'NETWORK', message: 'No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.' }, true);
+  const MAX_RETRIES = 3;
+  let res!: Response;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    let netErr = false;
+    try {
+      res = await fetch(url, { method, headers, body, signal: opts.signal });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') throw e;
+      netErr = true;
+    }
+    if (!netErr && res.status !== 502 && res.status !== 503) break;
+    if (attempt === MAX_RETRIES - 1) {
+      if (netErr) throw new ApiException(0, { code: 'NETWORK', message: 'No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.' }, true);
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
   }
   let json: unknown = null;
   const text = await res.text();

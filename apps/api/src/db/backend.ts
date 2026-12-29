@@ -74,6 +74,10 @@ export class PgBackend implements Backend {
     return this.o.db;
   }
 
+  get cipher(): PiiCipher | null {
+    return this.o.cipher;
+  }
+
   /**
    * Transacción que no es un comando, reintentada si la base la aborta por un conflicto de serialización (40001) o un
    * interbloqueo (40P01): p. ej. varias peticiones simultáneas de la misma sesión extienden su inactividad sobre la misma fila.

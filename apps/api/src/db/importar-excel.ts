@@ -61,10 +61,14 @@ export function parseLoanRows(rows: unknown[][]): ExcelLoan[] {
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i] as (string | number | undefined)[];
     if (!r || r[0] == null || r[0] === '') continue;
+    const rate = Number(r[3]);
+    const term = Number(r[4]);
+    // Skip rows without rate/term (e.g. commission fees)
+    if (!rate || !term) continue;
     const serial = Number(r[0]);
     const jsDate = new Date((serial - 25569) * 86400000);
     const date = jsDate.toISOString().slice(0, 10);
-    result.push({ date, borrowerName: String(r[1]).trim(), amount: Number(r[2]), rate: Number(r[3]), term: Number(r[4]), balance: Number(r[8]) || Number(r[2]), guarantorName: String(r[9] || '').trim() });
+    result.push({ date, borrowerName: String(r[1]).trim(), amount: Number(r[2]), rate, term, balance: Number(r[8]) || Number(r[2]), guarantorName: String(r[9] || '').trim() });
   }
   return result;
 }
@@ -133,7 +137,7 @@ export async function runImport(opts: {
   const cuentaAportes = await run('account.create', { code: 'APORTACIONES', name: 'Aportaciones de afiliados', kind: 'CAJA', opening_balance: '0.00' }, createAccount) as TreasuryAccount;
   _log('cuentas: NORMAL (banco) y APORTACIONES (caja)');
 
-  // 3. Producto: versión a 10% para préstamos de no socios, luego 8% (tasa vigente)
+  // 3. Producto y préstamos: versiones a 10% y 8% según las tasas presentes
   const baseProduct = {
     product_code: 'NORMAL' as const, name: 'Préstamo General', currency: 'HNL' as const, effective_from: null, approval_reference: null,
     minimum_principal: '1000.00', maximum_principal: '50000.00', minimum_installments: 1, maximum_installments: 24,
@@ -142,18 +146,8 @@ export async function runImport(opts: {
     fees: [] as never[], max_active_loans_per_member: 2, guarantee_pct_of_contributions: null, campaign: null,
     description: 'Préstamo general de COOPASAPORTES', required_documents: ['Copia de identidad', 'Solicitud firmada'] };
 
-  let product: ProductVersion;
-  if (excelLoans.some((l) => l.rate > 0.08)) {
-    const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.10', description: 'Tasa inicial para préstamos a no socios (10%)' }, createProduct) as ProductVersion;
-    await run('product.approve', { id: v1.id }, approveProduct);
-    product = await run('product.activate', { id: v1.id, effective_from: addDays(today, -60) }, activateProduct) as ProductVersion;
-    _log('producto v1: NORMAL activo al 10% (para préstamos históricos de no socios)');
-  } else {
-    const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08' }, createProduct) as ProductVersion;
-    await run('product.approve', { id: v1.id }, approveProduct);
-    product = await run('product.activate', { id: v1.id, effective_from: addDays(today, -60) }, activateProduct) as ProductVersion;
-    _log('producto v1: NORMAL activo al 8%');
-  }
+  const highRateLoans = excelLoans.filter((l) => l.rate > 0.08);
+  const lowRateLoans = excelLoans.filter((l) => l.rate <= 0.08);
 
   // 4. Crear afiliados
   const memberMap = new Map<string, Member>();
@@ -171,26 +165,37 @@ export async function runImport(opts: {
   }
   _log(`afiliados: ${memberMap.size} creados y activados`);
 
-  // 5. Préstamos históricos
+  // 5. Préstamos históricos — registrar cada grupo bajo su versión de producto activa
   let loanCount = 0;
-  for (const loan of excelLoans) {
-    const borrower = memberMap.get(loan.borrowerName.toLowerCase());
-    if (!borrower) { _log('préstamo: prestatario no encontrado en la lista (omitido)'); continue; }
-    setDay(loan.date);
-    await run('loan.historical', {
-      product_id: product.id, member_id: borrower.id, principal: String(loan.amount) + '.00',
-      installments: loan.term, disbursement_date: loan.date, account_id: cuentaNormal.id,
-      purpose: 'Carga inicial desde el Excel de la caja de ahorro', idempotency_key: `import-loan-${borrower.code}-${loan.date}`
-    }, registerHistoricalLoan);
-    loanCount++;
+
+  const registerLoans = async (loans: ExcelLoan[], productId: string) => {
+    for (const loan of loans) {
+      const borrower = memberMap.get(loan.borrowerName.toLowerCase());
+      if (!borrower) { _log(`préstamo: prestatario "${loan.borrowerName}" no encontrado en la lista (omitido)`); continue; }
+      setDay(loan.date);
+      await run('loan.historical', {
+        product_id: productId, member_id: borrower.id, principal: String(loan.amount) + '.00',
+        installments: loan.term, disbursement_date: loan.date, account_id: cuentaNormal.id,
+        purpose: 'Carga inicial desde el Excel de la caja de ahorro', idempotency_key: `import-loan-${borrower.code}-${loan.date}`
+      }, registerHistoricalLoan);
+      loanCount++;
+    }
+  };
+
+  if (highRateLoans.length > 0) {
+    const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.10', description: 'Préstamo a no socios (10% anual)' }, createProduct) as ProductVersion;
+    await run('product.approve', { id: v1.id }, approveProduct);
+    await run('product.activate', { id: v1.id, effective_from: addDays(today, -60) }, activateProduct);
+    _log('producto v1: NORMAL activo al 10% (no socios)');
+    await registerLoans(highRateLoans, v1.id);
   }
 
-  // 6. Producto v2 al 8% (tasa vigente para socios)
-  if (excelLoans.some((l) => l.rate > 0.08)) {
-    const v2 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08', description: 'Préstamo general de COOPASAPORTES (8% anual)' }, createProduct) as ProductVersion;
-    await run('product.approve', { id: v2.id }, approveProduct);
-    await run('product.activate', { id: v2.id, effective_from: today }, activateProduct);
-    _log('producto v2: NORMAL activo al 8% (tasa vigente)');
+  {
+    const v = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08', description: 'Préstamo general de COOPASAPORTES (8% anual)' }, createProduct) as ProductVersion;
+    await run('product.approve', { id: v.id }, approveProduct);
+    await run('product.activate', { id: v.id, effective_from: highRateLoans.length > 0 ? today : addDays(today, -60) }, activateProduct);
+    _log(`producto ${highRateLoans.length > 0 ? 'v2' : 'v1'}: NORMAL activo al 8% (socios / tasa vigente)`);
+    await registerLoans(lowRateLoans, v.id);
   }
 
   // 7. Aportaciones de diciembre
