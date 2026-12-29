@@ -30,14 +30,11 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 
 ## Despliegue (Vercel)
 
-`vercel.json` listo; `npm run build:vercel` empaqueta web + API en `.vercel/output` (Build Output API v3: estática + función serverless Node 22).
-
-### Pasos para vincular Vercel al repo
-
-1. En [vercel.com](https://vercel.com) → New Project → Import `JIsaacG/CoopPasaportes`.
-2. Framework: **Other** (no autodetectar); Build Command: `npm run build:vercel`; Output Directory: dejar vacío (el script escribe `.vercel/output` directamente); Install Command: `npm install --include=dev`.
-3. Agregar las variables de entorno (sección siguiente) antes del primer despliegue.
-4. Desplegar. El dominio generado (ej. `coopasaportes.vercel.app`) se usa como `APP_URL`.
+- **Proyecto**: `coopasaportes` bajo `isaac-guillen-s-projects` en Vercel.
+- **URL de producción**: https://coopasaportes.vercel.app
+- **Despliegue automático**: conectado al repo `JIsaacG/CoopPasaportes` — cada push a `main` despliega.
+- Build: `npm run build:vercel` empaqueta web + API en `.vercel/output` (Build Output API v3: estática + función serverless Node 22).
+- Al 29-dic-2026: desplegado y funcionando (health OK, login OK, 9 variables de entorno configuradas). `NODE_ENV=development` temporal (sin Hostinger).
 
 ### Variables de entorno en Vercel (Production)
 

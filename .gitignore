@@ -17,3 +17,6 @@ packages/*/src/**/*.js
 
 # Capturas e informes
 .taste-skill/
+
+# Directorio anidado creado por vercel link
+CoopPasaportes/
