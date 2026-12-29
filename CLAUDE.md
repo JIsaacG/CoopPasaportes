@@ -21,8 +21,9 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 
 ## Neon (PostgreSQL)
 
-- Proyecto y rama pendientes de configurar. Las credenciales irán en `.env.neon` (secreta).
+- Proyecto `COOPASAPORTES` (`dark-cake-16018670`), región `aws-us-east-2`, rama `production` (`br-holy-leaf-bn3f1zyb`). Las credenciales están en `.env.neon` (secreta).
 - Esquema: `coopasaportes` (15 migraciones en `apps/api/db/migrations/`). Roles: `coopasaportes_app` (aplicación, sin BYPASSRLS), `coopasaportes_lectura` (auditoría, solo lectura), `coopasaportes_respaldo` (respaldos).
+- La rama de producción se llama `production` (no `main` como en COOMUDH). Los scripts aceptan ambos nombres y exigen `--confirmo-main` para cualquiera de los dos.
 - Para trabajar en local sin base de datos: arrancar la API con `DATA_STORE=fs`.
 
 ## Despliegue (Vercel)
