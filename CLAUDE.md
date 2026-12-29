@@ -25,6 +25,8 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 - Esquema: `coopasaportes` (15 migraciones en `apps/api/db/migrations/`). Roles: `coopasaportes_app` (aplicación, sin BYPASSRLS), `coopasaportes_lectura` (auditoría, solo lectura), `coopasaportes_respaldo` (respaldos).
 - La rama de producción se llama `production` (no `main` como en COOMUDH). Los scripts aceptan ambos nombres y exigen `--confirmo-main` para cualquiera de los dos.
 - Para trabajar en local sin base de datos: arrancar la API con `DATA_STORE=fs`.
+- Al 29-dic-2026: **importación definitiva completada** — 33 afiliados reales, 1 préstamo, 14 recibos de aportación. Usuarios: `admincoopasaportes` (gerente) y `operador` (operador). MFA del personal desactivado (decisión del usuario).
+- El `--ensayo` de `importar-excel.ts` no revierte datos en PostgreSQL (cada operación commitea por separado). Para limpiar: `vaciar.ts` + `aplicar.ts`.
 
 ## Despliegue (Vercel)
 
