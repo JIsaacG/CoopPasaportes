@@ -78,7 +78,13 @@ export async function buildApp(opts: { store: DataStore | Backend; config: Confi
     if (mustChange && !ALLOWED_WHEN_MUST_CHANGE.has(path)) throw new ApiError(403, 'MUST_CHANGE_PASSWORD', 'Debe cambiar su contraseña antes de continuar');
   });
 
-  app.get('/api/health', async () => ({ ok: true, data: { status: 'up' } }));
+  app.get('/api/health', async () => {
+    if (deps.exec.backend.kind === 'postgres') {
+      const pg = (deps.exec.backend as import('./db/backend.js').PgBackend);
+      await pg.db.tx(async (db) => { await db.query('SELECT 1'); }, { readOnly: true });
+    }
+    return { ok: true, data: { status: 'up' } };
+  });
   authRoutes(app, deps);
   memberRoutes(app, deps);
   creditRoutes(app, deps);

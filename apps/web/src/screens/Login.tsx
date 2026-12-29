@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth';
 import { api } from '../api/endpoints';
-import { ApiException } from '../api/client';
+import { ApiException, warmup } from '../api/client';
 import { useSubmit } from '../lib/useSubmit';
 import { Alert, Button, Card, ErrorBox } from '../ui/basic';
 import { TextField } from '../ui/Field';
@@ -16,6 +16,8 @@ export function Login() {
   const [error, setError] = useState<ApiException | null>(null);
   const [busy, setBusy] = useState(false);
   const [showActivate, setShowActivate] = useState(false);
+
+  useEffect(() => { warmup(); }, []);
 
   if (showActivate) return <Activate onBack={() => setShowActivate(false)} />;
 

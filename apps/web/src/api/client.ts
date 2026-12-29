@@ -1,5 +1,11 @@
 import type { ApiError } from '@coopasaportes/contracts';
 
+function mergeAbort(user: AbortSignal, internal: AbortController): AbortSignal {
+  if (user.aborted) { internal.abort(); return internal.signal; }
+  user.addEventListener('abort', () => internal.abort(), { once: true });
+  return internal.signal;
+}
+
 const SESSION_KEY = 'coopasaportes.session';
 /** Token solo en memoria; sessionStorage opcional (se borra al cerrar la pestaña). Nunca datos de negocio. */
 let token: string | null = null;
@@ -66,14 +72,20 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     body = JSON.stringify(payload);
   }
   const MAX_RETRIES = 4;
+  const TIMEOUT_MS = 20_000;
   let res!: Response;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     let netErr = false;
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), TIMEOUT_MS) : undefined;
+    const merged = opts.signal && ac ? mergeAbort(opts.signal, ac) : (opts.signal ?? ac?.signal);
     try {
-      res = await fetch(url, { method, headers, body, signal: opts.signal });
+      res = await fetch(url, { method, headers, body, signal: merged });
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') throw e;
+      if (e instanceof DOMException && e.name === 'AbortError' && opts.signal?.aborted) throw e;
       netErr = true;
+    } finally {
+      clearTimeout(timer);
     }
     if (!netErr && res.status !== 502 && res.status !== 503) break;
     if (attempt === MAX_RETRIES - 1) {
@@ -105,6 +117,9 @@ export const get = <T>(path: string, query?: ReqOpts['query'], signal?: AbortSig
 export const post = <T>(path: string, body?: unknown, idempotencyKey?: string) => request<T>('POST', path, { body, idempotencyKey });
 export const put = <T>(path: string, body?: unknown, idempotencyKey?: string) => request<T>('PUT', path, { body, idempotencyKey });
 export const del = <T>(path: string, idempotencyKey?: string) => request<T>('DELETE', path, { idempotencyKey });
+
+/** Dispara un GET /api/health para despertar Vercel + Neon antes de que el usuario haga login. */
+export function warmup(): void { fetch(`${BASE}/api/health`, { method: 'GET' }).catch(() => {}); }
 
 /** Normaliza respuestas de lista: array directo o { items | rows | data }. */
 export function asList<T = Record<string, unknown>>(v: unknown): T[] {
