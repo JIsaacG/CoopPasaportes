@@ -20,7 +20,7 @@ export interface TxRunner {
 export class PgPoolRunner implements TxRunner {
   private readonly pool: pg.Pool;
   constructor(url: string, max = 5) {
-    this.pool = new pg.Pool({ ...neonClientConfig(url), max, idleTimeoutMillis: 10_000 });
+    this.pool = new pg.Pool({ ...neonClientConfig(url), max, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000 });
   }
   async tx<T>(fn: (db: SqlClient) => Promise<T>, o: { readOnly: boolean }): Promise<T> {
     const c = await this.pool.connect();

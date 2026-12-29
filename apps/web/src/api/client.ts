@@ -65,7 +65,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
     const payload = { ...(opts.body as object | undefined), ...(opts.idempotencyKey ? { idempotency_key: opts.idempotencyKey } : {}) };
     body = JSON.stringify(payload);
   }
-  const MAX_RETRIES = 3;
+  const MAX_RETRIES = 4;
   let res!: Response;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     let netErr = false;
@@ -80,7 +80,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path
       if (netErr) throw new ApiException(0, { code: 'NETWORK', message: 'No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.' }, true);
       break;
     }
-    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+    await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
   }
   let json: unknown = null;
   const text = await res.text();
