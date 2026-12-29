@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 134 134" width="134" height="134" role="img" aria-label="COOPASAPORTES"><title>COOPASAPORTES</title><g transform="translate(-53 -33)"><defs><clipPath id="fs"><rect x="0" y="-60" width="240" height="300"/></clipPath><clipPath id="fsr"><rect x="-40" y="-60" width="320" height="196"/></clipPath></defs><g clip-path="url(#fs)"><circle cx="120" cy="100" r="49.5" fill="none" stroke="#1F3F8F" stroke-width="13"/><circle cx="120" cy="100" r="60" fill="none" stroke="#1F3F8F" stroke-width="11" stroke-dasharray="14.5 16.92" stroke-dashoffset="7.25" transform="rotate(-90 120 100)"/></g><circle cx="120" cy="100" r="37" fill="#F4B91A"/><path d="M100 58 L131 138 L69 138 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/><path d="M140 58 L171 138 L109 138 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="8" stroke-linejoin="round"/><path d="M100 58 L131 138 L69 138 Z" fill="#2E9A48"/><path d="M140 58 L171 138 L109 138 Z" fill="#2E9A48"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 134 134" width="134" height="134" role="img" aria-label="COOPASAPORTES"><title>COOPASAPORTES</title>
+<!-- Passport pages -->
+<rect x="14" y="12" width="5" height="112" rx="2.5" fill="#A0B4D4"/>
+<rect x="20" y="9" width="5" height="116" rx="2.5" fill="#C0CEE2"/>
+<!-- Passport cover -->
+<rect x="26" y="6" width="96" height="122" rx="8" fill="#1F3F8F"/>
+<!-- Globe -->
+<circle cx="74" cy="52" r="30" fill="#F4B91A"/>
+<!-- Globe lines -->
+<ellipse cx="74" cy="52" rx="14" ry="30" fill="none" stroke="#FFF" stroke-width="1.5" opacity="0.5"/>
+<line x1="44" y1="52" x2="104" y2="52" stroke="#FFF" stroke-width="1.5" opacity="0.5"/>
+<line x1="74" y1="22" x2="74" y2="82" stroke="#FFF" stroke-width="1.5" opacity="0.5"/>
+<!-- Laurel hint -->
+<path d="M52 92 Q64 84 74 88 Q84 84 96 92" fill="none" stroke="#2E9A48" stroke-width="2.5" stroke-linecap="round"/>
+<!-- Accent stripe -->
+<rect x="26" y="112" width="96" height="8" rx="0" fill="#EF7F22"/>
+<rect x="26" y="120" width="96" height="8" rx="0 0 8 0" fill="#C65A16"/>
+</svg>
