@@ -1,13 +1,20 @@
 import type { ReactNode } from 'react';
 import horizontal from '../assets/brand/coopasaportes-horizontal.svg';
+import horizontalBlanco from '../assets/brand/coopasaportes-horizontal-blanco.svg';
 import principal from '../assets/brand/coopasaportes-principal.svg';
 import principalBlanco from '../assets/brand/coopasaportes-principal-blanco.svg';
 
 const ALT = 'COOPASAPORTES — Cooperativa de Empleados de Pasaportes';
 
-/** Logotipo horizontal a color. Lleva halos blancos: va siempre sobre fondo blanco. */
+/** Logotipo horizontal: versión a color en claro, versión blanca en oscuro. */
 export function LogoHorizontal({ className, decorative }: { className?: string; decorative?: boolean }) {
-  return <img src={horizontal} alt={decorative ? '' : ALT} className={className} width={556} height={168} />;
+  const alt = decorative ? '' : ALT;
+  return (
+    <span className={`logo-horizontal ${className ?? ''}`}>
+      <img src={horizontal} alt={alt} className="logo-light" width={556} height={168} />
+      <img src={horizontalBlanco} alt={alt} className="logo-dark" width={556} height={168} />
+    </span>
+  );
 }
 
 /**

@@ -129,23 +129,26 @@ tr.pending-proof td { color: var(--danger); text-decoration: underline 2px var(-
 .brand { display: block; color: inherit; text-decoration: none; padding: .15rem .35rem 1.2rem; }
 .brand:hover { color: inherit; }
 .brand small { display: block; font-weight: 500; font-size: .85rem; color: var(--text-muted); margin-top: .5rem; text-align: center; }
-/* El logotipo a color lleva halos blancos: siempre va sobre blanco. En claro la barra ya es blanca; en oscuro lleva su placa. */
+/* Placa blanca detrás del logo en modo claro; en oscuro se quita porque el logo tiene versión propia. */
 .brand-plate { display: block; background: #fff; border-radius: 8px; padding: .5rem .6rem; }
 .brand-plate img { display: block; width: 100%; height: auto; }
+:root[data-theme='dark'] .brand-plate { background: transparent; padding: .3rem 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .brand-plate { background: transparent; padding: .3rem 0; } }
 .mobile-brand { display: none; }
 /* Botón de sol o luna (solo icono) para cambiar el fondo. */
 .theme-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--nav-text); cursor: pointer; }
 .theme-btn:hover { background: color-mix(in srgb, currentColor 10%, transparent); }.theme-btn .icon { width: 22px; height: 22px; }
 
-/* Logo principal: versión a color en tema claro, blanca sobre azul en tema oscuro. */
-.logo-principal { display: block; }
-.logo-principal img { display: block; width: 100%; height: auto; }
-.logo-principal .logo-dark { display: none; border-radius: 12px; }
-:root[data-theme='dark'] .logo-principal .logo-light { display: none; }
-:root[data-theme='dark'] .logo-principal .logo-dark { display: block; }
+/* Logos con variante claro/oscuro: se intercambian automáticamente. */
+.logo-principal, .logo-horizontal { display: block; }
+.logo-principal img, .logo-horizontal img { display: block; width: 100%; height: auto; }
+.logo-principal .logo-dark, .logo-horizontal .logo-dark { display: none; }
+.logo-principal .logo-dark { border-radius: 12px; }
+:root[data-theme='dark'] .logo-principal .logo-light, :root[data-theme='dark'] .logo-horizontal .logo-light { display: none; }
+:root[data-theme='dark'] .logo-principal .logo-dark, :root[data-theme='dark'] .logo-horizontal .logo-dark { display: block; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .logo-principal .logo-light { display: none; }
-  :root:not([data-theme='light']) .logo-principal .logo-dark { display: block; }
+  :root:not([data-theme='light']) .logo-principal .logo-light, :root:not([data-theme='light']) .logo-horizontal .logo-light { display: none; }
+  :root:not([data-theme='light']) .logo-principal .logo-dark, :root:not([data-theme='light']) .logo-horizontal .logo-dark { display: block; }
 }
 
 /* ───── Membrete de documentos (recibos, informes, fichas, préstamos) ─────
