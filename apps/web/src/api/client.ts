@@ -22,7 +22,8 @@ export function setToken(t: string | null): void {
 }
 export const hasToken = (): boolean => token !== null;
 
-const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? (import.meta.env.DEV ? 'http://localhost:8787' : '')).replace(/\/+$/, '');
+const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? (isLocal ? 'http://localhost:8787' : '')).replace(/\/+$/, '');
 export const API_BASE = BASE;
 
 export class ApiException extends Error {
