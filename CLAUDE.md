@@ -58,7 +58,7 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 
 **Opcionales** (correo SMTP): `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
 
-**Nota**: sin `HOSTINGER_STORAGE_URL` / `HOSTINGER_STORAGE_TOKEN` el servidor no arranca en producción. Si la cooperativa no tiene Hostinger todavía, configurar `NODE_ENV=development` temporalmente (desactiva la validación de adjuntos).
+**Nota sobre Hostinger**: `HOSTINGER_STORAGE_URL` y `HOSTINGER_STORAGE_TOKEN` son obligatorios cuando `NODE_ENV=production`. Sin ellos el servidor no arranca (`config.ts` lo exige). Si la cooperativa **aún no tiene Hostinger**, la única alternativa temporal es `NODE_ENV=development`, que desactiva la validación de adjuntos pero permite arrancar. Apenas se tenga Hostinger, cambiar a `NODE_ENV=production`.
 
 ## Inicio de la base de datos (nuevo entorno)
 
