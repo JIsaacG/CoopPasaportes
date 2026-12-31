@@ -101,7 +101,7 @@ export function Products({ selectedId }: { selectedId?: string | undefined }) {
                     { key: 'p', header: 'Tipo', render: (p) => <strong>{p.name}</strong> },
                     { key: 'v', header: 'Versión', numeric: true, render: (p) => `Versión ${p.version}` },
                     { key: 's', header: 'Situación', render: (p) => (p.id === selectedId ? <strong>{label(p.status)} (la que abrió)</strong> : <StatusBadge status={p.status} />) },
-                    { key: 'r', header: 'Interés', numeric: true, render: (p) => (p.annual_nominal_rate === null ? 'Sin definir' : p.interest_basis === 'MENSUAL_SALDO' ? `${Number((Number(p.annual_nominal_rate) / 12 * 100).toFixed(4))} % mensual` : `${pct(p.annual_nominal_rate)} al año`) },
+                    { key: 'r', header: 'Interés', numeric: true, render: (p) => (p.annual_nominal_rate === null ? 'Sin definir' : p.interest_basis === 'MENSUAL_SALDO' ? `${pct(p.annual_nominal_rate)} mensual` : `${pct(p.annual_nominal_rate)} al año`) },
                     { key: 'f', header: 'Gastos', render: (p) => { const n = activeFees(p).length; return n ? `${n} ${n === 1 ? 'gasto' : 'gastos'}` : 'Ninguno'; } },
                     { key: 'e', header: 'En uso desde', render: (p) => formatDate(p.effective_from) },
                     { key: 'a', header: 'Acta de aprobación', render: (p) => p.approval_reference ?? '—' }]} />

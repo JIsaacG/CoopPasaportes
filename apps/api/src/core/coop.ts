@@ -14,7 +14,7 @@ export const rulesOf = (repo: Repo): NonNullable<CoopSettings['coop_rules']> => 
 export const graceDays = (repo: Repo): number => rulesOf(repo).payment_grace_days;
 
 export const isCoop = (l: Pick<LoanRec, 'contract'>): boolean => l.contract?.basis === 'MENSUAL_SALDO';
-export const monthlyRateOf = (l: LoanRec): string => dec(l.contract?.rate ?? '0').div(12).toFixed();
+export const monthlyRateOf = (l: LoanRec): string => dec(l.contract?.rate ?? '0').toFixed();
 
 /* ───────── Préstamo entregado por partes (decisión del 4-dic-2026) ───────── */
 /** Se entregó por partes: tiene entregas registradas (la primera es la del desembolso). Sin ellas se entregó completo. */

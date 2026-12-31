@@ -10,10 +10,10 @@ import { ProofByReceipt } from './ReceiptProof';
 import { Table } from './Table';
 
 export const isCoopLoan = (l: Pick<LoanView, 'contract'>): boolean => l.contract?.basis === 'MENSUAL_SALDO';
-/** «0.15» anual → «1.25 % mensual». */
-export function monthlyRateText(annual: string | null | undefined): string {
-  if (!annual) return 'sin definir';
-  const m = Number(annual) / 12 * 100;
+/** «0.10» → «10 % mensual». */
+export function monthlyRateText(rate: string | null | undefined): string {
+  if (!rate) return 'sin definir';
+  const m = Number(rate) * 100;
   return `${Number(m.toFixed(4))} % mensual`;
 }
 
@@ -54,7 +54,7 @@ export function AmortizationSheet({ loan }: { loan: LoanView }) {
   const draws = (loan.draws ?? []).filter((d) => !d.reversal).sort((a, b) => a.seq - b.seq);
   const first = draws[0]?.amount ?? loan.principal;
   const redone = draws.length > 1 && (loan.plan?.length ?? 0) > 0;
-  const sched = redone ? loan.plan! : loan.schedule;
+  const sched = loan.plan?.length ? loan.plan : loan.schedule;
   const rows = Array.from({ length: Math.max(sched.length, ledger.length) }, (_, i) => ({ plan: sched[i], real: ledger[i] }));
   const surpluses = loan.import_meta?.surpluses ?? [];
   const hasNotes = ledger.some((r) => r.note);

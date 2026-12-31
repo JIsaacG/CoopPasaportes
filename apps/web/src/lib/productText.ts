@@ -9,10 +9,10 @@ export function pct(fraction: string | null | undefined): string {
 }
 
 /** Tasa en palabras: mensual sobre saldo para el método coopasaportes, anual para los demás. */
-export function rateSentence(annual: string | null | undefined, basis?: string): string {
-  if (annual === null || annual === undefined) return 'todavía sin definir';
-  if (basis === 'MENSUAL_SALDO') return `${Number((Number(annual) / 12 * 100).toFixed(4))} % mensual sobre el saldo (${pct(annual)} al año)`;
-  return `${pct(annual)} al año`;
+export function rateSentence(rate: string | null | undefined, basis?: string): string {
+  if (rate === null || rate === undefined) return 'todavía sin definir';
+  if (basis === 'MENSUAL_SALDO') return `${pct(rate)} mensual sobre el saldo`;
+  return `${pct(rate)} al año`;
 }
 
 /** Quita marcas internas del nombre, como «(demostración)». */

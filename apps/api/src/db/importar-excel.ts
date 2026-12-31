@@ -211,7 +211,7 @@ export async function runImport(opts: {
   };
 
   if (highRateLoans.length > 0) {
-    const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.10', description: 'Préstamo a no socios (10% anual)' }, createProduct) as ProductVersion;
+    const v1 = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.10', description: 'Préstamo a no socios (10% mensual)' }, createProduct) as ProductVersion;
     await run('product.approve', { id: v1.id }, approveProduct);
     await run('product.activate', { id: v1.id, effective_from: addDays(today, -60) }, activateProduct);
     _log('producto v1: NORMAL activo al 10% (no socios)');
@@ -219,7 +219,7 @@ export async function runImport(opts: {
   }
 
   {
-    const v = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08', description: 'Préstamo general de COOPASAPORTES (8% anual)' }, createProduct) as ProductVersion;
+    const v = await run('product.create', { ...baseProduct, annual_nominal_rate: '0.08', description: 'Préstamo general de COOPASAPORTES (8% mensual)' }, createProduct) as ProductVersion;
     await run('product.approve', { id: v.id }, approveProduct);
     await run('product.activate', { id: v.id, effective_from: highRateLoans.length > 0 ? today : addDays(today, -60) }, activateProduct);
     _log(`producto ${highRateLoans.length > 0 ? 'v2' : 'v1'}: NORMAL activo al 8% (socios / tasa vigente)`);

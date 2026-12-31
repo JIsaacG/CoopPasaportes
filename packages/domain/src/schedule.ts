@@ -143,9 +143,9 @@ export function buildSchedule(p: BuildParams): Simulation {
   return sim;
 }
 
-/** Método coopasaportes: tabla del pagaré con cuota nivelada a tasa mensual = anual / 12, sin gastos deducidos. */
+/** Método coopasaportes: tabla del pagaré con cuota nivelada a tasa mensual sobre saldo, sin gastos deducidos. */
 function buildCoopSimulation(p: BuildParams, principal: ReturnType<typeof money>, rate: ReturnType<typeof money>): Simulation {
-  const rows = cmSchedule({ principal: principal.toFixed(2), monthlyRate: rate.div(12).toFixed(), installments: p.installments, firstDueDate: p.firstDueDate });
+  const rows = cmSchedule({ principal: principal.toFixed(2), monthlyRate: rate.toFixed(), installments: p.installments, firstDueDate: p.firstDueDate });
   const sum = (k: 'interest' | 'payment') => rows.reduce((s, r) => s.plus(r[k]), money(0)).toFixed(2);
   const sim: Simulation = {
     principal: principal.toFixed(2), annual_nominal_rate: rate.toFixed(), basis: p.basis, method: p.method, frequency: p.frequency,

@@ -131,8 +131,8 @@ export function ProductEditor({ code, versions, onBack, onChanged }: Props) {
 
         <section className="card stack" aria-labelledby="ed-interes">
           <h2 id="ed-interes" style={{ margin: 0 }}>Interés</h2>
-          <TextField className="big-input" label="Interés al año" required suffix="% al año" inputMode="decimal" value={form.ratePct} onChange={(v) => set('ratePct', v)}
-            error={err('rate')} hint="Escriba solo el número, por ejemplo 12. Si no cobra interés, escriba 0." />
+          <TextField className="big-input" label={form.basis === 'MENSUAL_SALDO' ? 'Interés mensual' : 'Interés al año'} required suffix={form.basis === 'MENSUAL_SALDO' ? '% mensual' : '% al año'} inputMode="decimal" value={form.ratePct} onChange={(v) => set('ratePct', v)}
+            error={err('rate')} hint="Escriba solo el número, por ejemplo 10. Si no cobra interés, escriba 0." />
         </section>
 
         <section className="card stack" aria-labelledby="ed-limites">

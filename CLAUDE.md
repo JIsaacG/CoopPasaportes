@@ -5,7 +5,7 @@ Sistema de la cooperativa de empleados de pasaportes COOPASAPORTES (socios, apor
 ## Modelo de negocio
 
 - **Único producto de crédito**: préstamo general (NORMAL).
-  - Tasa de interés: **8 % anual para socios**, **10 % anual para no socios (clientes)**.
+  - Tasa de interés: **8 % mensual para socios**, **10 % mensual para no socios (clientes)**.
   - Interés mensual sobre saldo (método MENSUAL_SALDO).
 - **Aportaciones de capital**: cuotas que los socios depositan; **no retirables** salvo al retirarse de la cooperativa (finiquito).
 - **Socios** (aportan capital, reciben dividendos y pueden pedir préstamos al 8 %) y **Clientes** (solo préstamos al 10 %, necesitan un socio aval).

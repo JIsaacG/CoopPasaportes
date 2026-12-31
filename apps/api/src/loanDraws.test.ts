@@ -10,7 +10,7 @@ type Any = Record<string, any>;
 const TODAY = '2026-10-16';
 
 const COOP_PRODUCT = {
-  product_code: 'NORMAL', name: 'Préstamo coopasaportes (prueba)', annual_nominal_rate: '0.15', minimum_principal: '1000.00', maximum_principal: '300000.00',
+  product_code: 'NORMAL', name: 'Préstamo coopasaportes (prueba)', annual_nominal_rate: '0.0125', minimum_principal: '1000.00', maximum_principal: '300000.00',
   minimum_installments: 1, maximum_installments: 84, repayment_frequency: 'MONTHLY', amortization_method: 'LEVEL_PAYMENT', interest_basis: 'MENSUAL_SALDO',
   late_interest: { enabled: false, annual_nominal_rate: null, grace_days: null, allow_concurrent_ordinary_interest: false },
   fees: [], max_active_loans_per_member: null, guarantee_pct_of_contributions: null, approval_reference: 'Acta No. 5', currency: 'HNL'};
