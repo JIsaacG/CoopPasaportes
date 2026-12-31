@@ -139,11 +139,9 @@ export async function runImport(opts: {
 
   setDay(addDays(today, -60));
 
-  // 2. Cuentas de tesorería
-  const loanTotal = excelLoans.reduce((s, l) => s + l.amount, 0);
-  const cuentaNormal = await run('account.create', { code: 'NORMAL', name: 'Préstamo Normal', kind: 'BANCO', opening_balance: (loanTotal + 100000).toFixed(2) }, createAccount) as TreasuryAccount;
-  const cuentaAportes = await run('account.create', { code: 'APORTACIONES', name: 'Aportaciones de afiliados', kind: 'CAJA', opening_balance: '0.00' }, createAccount) as TreasuryAccount;
-  _log('cuentas: NORMAL (banco) y APORTACIONES (caja)');
+  // 2. Cuenta de tesorería (única)
+  const cuenta = await run('account.create', { code: 'CAJA', name: 'Caja de Ahorro', kind: 'CAJA', opening_balance: '0.00' }, createAccount) as TreasuryAccount;
+  _log('cuenta: CAJA (única)');
 
   // 3. Producto y préstamos: versiones a 10% y 8% según las tasas presentes
   const baseProduct = {
@@ -173,7 +171,26 @@ export async function runImport(opts: {
   }
   _log(`afiliados: ${memberMap.size} creados y activados`);
 
-  // 5. Préstamos históricos — registrar cada grupo bajo su versión de producto activa
+  // 5. Aportaciones de diciembre (antes de los préstamos para que haya fondos en la cuenta)
+  const contribDate = '2026-12-20';
+  setDay(contribDate);
+  let contribCount = 0;
+  let contribTotal = 0;
+  for (const em of excelMembers) {
+    if (em.contribDec <= 0) continue;
+    const member = memberMap.get(em.fullName.toLowerCase());
+    if (!member) continue;
+    await run('receipt.create', {
+      member_id: member.id, business_date: contribDate, account_id: cuenta.id, method: 'EFECTIVO' as const, external_ref: '',
+      lines: [{ type: 'CONTRIBUTION' as const, amount: em.contribDec.toFixed(2) }],
+      proof_data_url: DEMO_PROOF
+    }, createReceipt, `import-contrib-${member.code}-2026-12`);
+    contribCount++;
+    contribTotal += em.contribDec;
+  }
+  _log(`aportaciones dic-2026: ${contribCount} recibos por L ${contribTotal.toLocaleString()}`);
+
+  // 6. Préstamos históricos — registrar cada grupo bajo su versión de producto activa
   let loanCount = 0;
 
   const registerLoans = async (loans: ExcelLoan[], productId: string) => {
@@ -185,7 +202,7 @@ export async function runImport(opts: {
       setDay(loan.date);
       await run('loan.historical', {
         product_id: productId, member_id: borrower.id, principal: String(loan.amount) + '.00',
-        installments: loan.term, disbursement_date: loan.date, account_id: cuentaNormal.id,
+        installments: loan.term, disbursement_date: loan.date, account_id: cuenta.id,
         ...(guarantor ? { guarantor_member_id: guarantor.id } : {}),
         purpose: 'Carga inicial desde el Excel de la caja de ahorro', idempotency_key: `import-loan-${borrower.code}-${loan.date}`
       }, registerHistoricalLoan);
@@ -208,25 +225,6 @@ export async function runImport(opts: {
     _log(`producto ${highRateLoans.length > 0 ? 'v2' : 'v1'}: NORMAL activo al 8% (socios / tasa vigente)`);
     await registerLoans(lowRateLoans, v.id);
   }
-
-  // 7. Aportaciones de diciembre
-  const contribDate = '2026-12-28';
-  setDay(contribDate);
-  let contribCount = 0;
-  let contribTotal = 0;
-  for (const em of excelMembers) {
-    if (em.contribDec <= 0) continue;
-    const member = memberMap.get(em.fullName.toLowerCase());
-    if (!member) continue;
-    await run('receipt.create', {
-      member_id: member.id, business_date: contribDate, account_id: cuentaAportes.id, method: 'EFECTIVO' as const, external_ref: '',
-      lines: [{ type: 'CONTRIBUTION' as const, amount: em.contribDec.toFixed(2) }],
-      proof_data_url: DEMO_PROOF
-    }, createReceipt, `import-contrib-${member.code}-2026-12`);
-    contribCount++;
-    contribTotal += em.contribDec;
-  }
-  _log(`aportaciones dic-2026: ${contribCount} recibos por L ${contribTotal.toLocaleString()}`);
 
   return { members: memberMap.size, loans: loanCount, contributions: contribCount, contributionTotal: contribTotal };
 }

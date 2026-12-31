@@ -32,8 +32,8 @@ describe('importar-excel: runImport con PGlite', () => {
     const target = pgSeedTarget({ owner: db, backend, cipher, blobs, label: 'prueba importar' });
 
     const fakeMembers: ExcelMember[] = [
-      { no: 1, dni: '0801-1990-00001', fullName: 'Juan Alberto Lopez Rivera', contribDec: 500 },
-      { no: 2, dni: '0801-1990-00002', fullName: 'Ana Ramirez', contribDec: 1000 },
+      { no: 1, dni: '0801-1990-00001', fullName: 'Juan Alberto Lopez Rivera', contribDec: 5000 },
+      { no: 2, dni: '0801-1990-00002', fullName: 'Ana Ramirez', contribDec: 6000 },
       { no: 3, dni: '0801-1990-00003', fullName: 'Carlos Eduardo Hernandez Cruz', contribDec: 0 },
     ];
 
@@ -52,7 +52,7 @@ describe('importar-excel: runImport con PGlite', () => {
     expect(result.members).toBe(3);
     expect(result.loans).toBe(1);
     expect(result.contributions).toBe(2);
-    expect(result.contributionTotal).toBe(1500);
+    expect(result.contributionTotal).toBe(11000);
 
     const memberRows = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM coopasaportes.member');
     expect(memberRows[0]!.n).toBe(3);
@@ -64,7 +64,7 @@ describe('importar-excel: runImport con PGlite', () => {
     expect(receiptRows[0]!.n).toBe(2);
 
     expect(logs.some((l) => l.includes('gerente'))).toBe(true);
-    expect(logs.some((l) => l.includes('NORMAL'))).toBe(true);
+    expect(logs.some((l) => l.includes('CAJA'))).toBe(true);
   }, 30_000);
 
   it('rechaza una base que ya tiene datos', async () => {
