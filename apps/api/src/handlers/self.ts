@@ -2,15 +2,62 @@
  * Portal del socio (rol SOCIO): el usuario solo ve la cuenta del afiliado al que está vinculado.
  * Nada aquí recibe un id de afiliado desde fuera: siempre sale de `ctx.actor.member_id`.
  */
-import type { ContributionObligation, MonthlyContribution, SelfAlert, SelfLoanDetail, SelfLoanSummary } from '@coopasaportes/contracts';
+import type { ContributionObligation, Member, MonthlyContribution, SelfAlert, SelfLoanDetail, SelfLoanSummary } from '@coopasaportes/contracts';
 import { coopPlan, coopStatus, deliveredOf, graceDays, isCoop, isPartial, liveDraws, pendingDeliveryOf } from '../core/coop.js';
-import type { ReadCtx } from '../core/executor.js';
+import type { CommandCtx, HandlerOutput, ReadCtx } from '../core/executor.js';
 import { paymentCalendar, summarize } from '../core/loanView.js';
 import type { LoanRec } from '../core/types.js';
-import { forbidden, notFound } from '../errors.js';
+import { forbidden, notFound, unprocessable } from '../errors.js';
 import { addDays, daysBetween } from '../util/dates.js';
 import { add, sub, ZERO } from '../util/money.js';
 import { getSavings } from './savings.js';
+
+/* ───────── Expediente completo ───────── */
+
+const EXPEDIENTE_FIELDS: { key: keyof Member; label: string }[] = [
+  { key: 'phone', label: 'Teléfono' },
+  { key: 'email', label: 'Correo electrónico' },
+  { key: 'address', label: 'Dirección' },
+  { key: 'birth_date', label: 'Fecha de nacimiento' },
+];
+
+const PLACEHOLDER = /^pendiente|^sin\s|^por\s|^n\/?a$/i;
+function isBlank(v: unknown): boolean {
+  if (v === null || v === undefined) return true;
+  const s = String(v).trim();
+  return s === '' || s === '—' || PLACEHOLDER.test(s);
+}
+
+export function expedientePending(m: Member): string[] {
+  return EXPEDIENTE_FIELDS.filter((f) => isBlank(m[f.key])).map((f) => f.label);
+}
+
+/** Campos que el socio puede actualizar desde su portal. */
+const SELF_EDITABLE = new Set<keyof Member>([
+  'phone', 'phone_alt', 'email', 'address', 'department', 'municipality',
+  'birth_date', 'nationality', 'occupation', 'workplace', 'declared_income',
+  'reference_name', 'reference_phone', 'reference_relation',
+]);
+
+export function updateSelfProfile(ctx: CommandCtx, patch: Partial<Member>): HandlerOutput<{ expediente_complete: boolean }> {
+  const id = ctx.actor.member_id;
+  if (!id) throw forbidden('Su usuario no está vinculado a ningún socio.');
+  const cur = ctx.repo.member(id);
+  const clean: Partial<Member> = {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (!SELF_EDITABLE.has(k as keyof Member)) continue;
+    (clean as Record<string, unknown>)[k] = v;
+  }
+  if (Object.keys(clean).length === 0) throw unprocessable('NO_FIELDS', 'No se recibieron campos válidos para actualizar.');
+  const next: Member = { ...cur, ...clean, updated_at: ctx.now, revision: cur.revision + 1 };
+  ctx.repo.saveMember(next);
+  const complete = expedientePending(next).length === 0;
+  return {
+    data: { expediente_complete: complete },
+    type: 'self.profile_updated',
+    audit: [{ action: 'self.profile_update', entity: 'member', entity_id: id, detail: { member_id: id, fields: Object.keys(clean) } }],
+  };
+}
 
 /** Estados que el socio ve: lo que pidió, lo vigente y lo ya pagado. Rechazos y desistimientos no. */
 const VISIBLE = new Set(['SOLICITADO', 'EN_REVISION', 'APROBADO', 'DESEMBOLSADO', 'CANCELADO_POR_PAGO']);
@@ -113,6 +160,22 @@ function alertsFor(ctx: ReadCtx, loans: LoanRec[], obligations: ContributionObli
   return out;
 }
 
+/** Datos del expediente del socio para que los complete desde el portal. */
+export function selfProfile(ctx: ReadCtx) {
+  const id = selfMemberId(ctx);
+  const m = ctx.repo.member(id);
+  const pending = expedientePending(m);
+  return {
+    expediente_complete: pending.length === 0,
+    expediente_pending: pending,
+    phone: m.phone ?? '', phone_alt: m.phone_alt ?? '', email: m.email ?? '',
+    address: m.address ?? '', department: m.department ?? '', municipality: m.municipality ?? '',
+    birth_date: m.birth_date ?? null, nationality: m.nationality ?? '',
+    occupation: m.occupation ?? '', workplace: m.workplace ?? '', declared_income: m.declared_income ?? null,
+    reference_name: m.reference_name ?? '', reference_phone: m.reference_phone ?? '', reference_relation: m.reference_relation ?? '',
+  };
+}
+
 /** Todo lo que el socio puede consultar de su cuenta, en una sola respuesta. */
 export function selfAccount(ctx: ReadCtx) {
   const id = selfMemberId(ctx);
@@ -121,9 +184,12 @@ export function selfAccount(ctx: ReadCtx) {
   const obligations = ctx.repo.allObligations().filter((o) => o.member_id === id).sort((a, b) => a.period.localeCompare(b.period));
   const loans = ctx.repo.loans().filter((l) => l.member_id === id && VISIBLE.has(l.status))
     .sort((a, b) => (b.disbursement_date ?? b.requested_at).localeCompare(a.disbursement_date ?? a.requested_at));
+  const pending = expedientePending(m);
   return {
     as_of: ctx.today,
     member: { code: m.code, name: `${m.first_names} ${m.last_names}`, kind: m.kind ?? 'SOCIO', status: m.status, join_date: m.join_date },
+    expediente_complete: pending.length === 0,
+    expediente_pending: pending,
     savings: { balances: savings.balances, rows: savings.rows, open_period: savings.open_period, closings: savings.closings },
     monthly: monthly(savings.rows, obligations),
     loans: loans.map((l) => loanSummary(ctx, l)),

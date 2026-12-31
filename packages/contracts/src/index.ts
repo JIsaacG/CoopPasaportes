@@ -369,6 +369,7 @@ export const LoanApplicationInput = SimulateInput.extend({
 export const HistoricalLoanInput = z.object({
   product_id: Uuid,
   member_id: Uuid,
+  guarantor_member_id: Uuid.optional(),
   principal: PosMoney,
   installments: z.number().int().positive(),
   disbursement_date: IsoDate,

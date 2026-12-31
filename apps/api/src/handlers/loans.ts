@@ -371,6 +371,13 @@ export function registerHistoricalLoan(ctx: CommandCtx, i: Omit<HistoricalLoanIn
   if (product.interest_basis !== 'MENSUAL_SALDO') throw unprocessable('HISTORICAL_COOP_ONLY', 'La carga histórica es solo para préstamos con el método coopasaportes (interés mensual sobre saldo)');
   const member = repo.member(i.member_id);
   if (member.status !== 'ACTIVO') throw unprocessable('MEMBER_NOT_ACTIVE', `El afiliado no está activo (${member.status})`);
+  let guarantor: { id: string } | null = null;
+  if (i.guarantor_member_id) {
+    const g = repo.member(i.guarantor_member_id);
+    if (g.status !== 'ACTIVO') throw unprocessable('GUARANTOR_NOT_ACTIVE', `El aval no está activo (${g.status})`);
+    if (g.id === member.id) throw unprocessable('SELF_GUARANTEE', 'El aval no puede ser el mismo prestatario');
+    guarantor = g;
+  }
   const account = repo.account(i.account_id);
   if (!account.active) throw unprocessable('ACCOUNT_INACTIVE', 'La cuenta de caja/banco está inactiva');
   const same = repo.loans().find((l) => l.status !== 'ANULADO' && l.member_id === member.id && l.product_code === product.product_code && l.disbursement_date === i.disbursement_date && m2(l.principal) === m2(i.principal));
@@ -394,7 +401,7 @@ export function registerHistoricalLoan(ctx: CommandCtx, i: Omit<HistoricalLoanIn
     exceptions: [], revision: 1,
     accrual: { through: i.disbursement_date, interest_accrued: ZERO, late_accrued: ZERO }, approvals: [], requested_by: ctx.actor.id, closed_at: null, decision_reason: null,
     request: { disbursement_date: i.disbursement_date, first_due_date: sim.first_due_date },
-    origin: 'IMPORTADO', guarantor_member_id: null, refinances: [], ledger: []};
+    origin: 'IMPORTADO', guarantor_member_id: guarantor?.id ?? null, refinances: [], ledger: []};
   ctx.entry(i.disbursement_date, `Desembolso ${number} (carga histórica)`, [
     dr(ACC.CARTERA, loan.principal, number),
     cr(ACC.treasury(account.code), sim.net_disbursed, number),

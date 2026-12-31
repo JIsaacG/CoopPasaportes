@@ -57,20 +57,28 @@ export function splitName(fullName: string): { first: string; last: string } {
 }
 
 export function parseLoanRows(rows: unknown[][]): ExcelLoan[] {
-  const result: ExcelLoan[] = [];
+  const byKey = new Map<string, ExcelLoan>();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i] as (string | number | undefined)[];
     if (!r || r[0] == null || r[0] === '') continue;
-    const rate = Number(r[3]);
-    const term = Number(r[4]);
-    // Skip rows without rate/term (e.g. commission fees)
-    if (!rate || !term) continue;
     const serial = Number(r[0]);
     const jsDate = new Date((serial - 25569) * 86400000);
     const date = jsDate.toISOString().slice(0, 10);
-    result.push({ date, borrowerName: String(r[1]).trim(), amount: Number(r[2]), rate, term, balance: Number(r[8]) || Number(r[2]), guarantorName: String(r[9] || '').trim() });
+    const borrowerName = String(r[1]).trim();
+    const amount = Number(r[2]);
+    const rate = Number(r[3]);
+    const term = Number(r[4]);
+    const key = `${borrowerName}|${date}`;
+    const existing = byKey.get(key);
+    if (existing) {
+      // Extra row for same borrower+date (e.g. bank commission): add to principal
+      existing.amount += amount;
+      existing.balance += (Number(r[8]) || amount);
+    } else if (rate && term) {
+      byKey.set(key, { date, borrowerName, amount, rate, term, balance: Number(r[8]) || amount, guarantorName: String(r[9] || '').trim() });
+    }
   }
-  return result;
+  return [...byKey.values()];
 }
 
 export function parseExcelMembers(rows: unknown[][]): ExcelMember[] {
@@ -172,10 +180,13 @@ export async function runImport(opts: {
     for (const loan of loans) {
       const borrower = memberMap.get(loan.borrowerName.toLowerCase());
       if (!borrower) { _log(`préstamo: prestatario "${loan.borrowerName}" no encontrado en la lista (omitido)`); continue; }
+      const guarantor = loan.guarantorName ? memberMap.get(loan.guarantorName.toLowerCase()) : undefined;
+      if (loan.guarantorName && !guarantor) { _log(`préstamo: aval "${loan.guarantorName}" no encontrado en la lista (se registra sin aval)`); }
       setDay(loan.date);
       await run('loan.historical', {
         product_id: productId, member_id: borrower.id, principal: String(loan.amount) + '.00',
         installments: loan.term, disbursement_date: loan.date, account_id: cuentaNormal.id,
+        ...(guarantor ? { guarantor_member_id: guarantor.id } : {}),
         purpose: 'Carga inicial desde el Excel de la caja de ahorro', idempotency_key: `import-loan-${borrower.code}-${loan.date}`
       }, registerHistoricalLoan);
       loanCount++;

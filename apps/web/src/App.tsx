@@ -35,6 +35,7 @@ import { Closings } from './screens/Closings';
 import { LoanDocument } from './screens/LoanDocument';
 import { VerifyDocument } from './screens/VerifyDocument';
 import { MyLoan, MyLoans, MySavings, PortalHome } from './screens/portal/SocioPortal';
+import { MyExpediente } from './screens/portal/MyExpediente';
 import { MyFiniquito, MyFiniquitos } from './screens/portal/MyFiniquitos';
 import { FiniquitoDocument } from './screens/FiniquitoDocument';
 import { api } from './api/endpoints';
@@ -137,6 +138,7 @@ function SocioApp({ segments, query }: { segments: string[]; query: URLSearchPar
   let screen: ReactNode;
   let section = '';
   if (seg0 === undefined) screen = <PortalHome />;
+  else if (seg0 === 'my' && seg1 === 'expediente') { screen = <MyExpediente onComplete={() => { window.location.hash = '/'; }} />; section = ''; }
   else if (seg0 === 'my' && seg1 === 'savings') { screen = <MySavings />; section = 'savings'; }
   else if (seg0 === 'my' && seg1 === 'loans') { screen = seg2 ? <MyLoan id={seg2} /> : <MyLoans />; section = 'loans'; }
   else if (seg0 === 'my' && seg1 === 'finiquitos') { screen = seg2 ? <MyFiniquito key={seg2} id={seg2} /> : <MyFiniquitos />; section = 'finiquitos'; }

@@ -5,7 +5,7 @@ import { useAuth } from '../../auth';
 import { useAsync } from '../../lib/useAsync';
 import { useFocusTitle } from '../../lib/useFocus';
 import { formatDate, formatDateWithWeekday, formatMoney, greetingName, label, periodLabel, todayIso, toCents } from '../../lib/format';
-import { href } from '../../lib/router';
+import { href, navigate } from '../../lib/router';
 import { pct } from '../../lib/productText';
 import { Alert, AlertRow, Async, BackLink, Badge, Empty, LinkButton, PageHead, Stat, StatusBadge, SummaryLine, Money } from '../../ui/basic';
 import { BigActionCard } from '../../ui/BigActionCard';
@@ -16,6 +16,7 @@ import { ScheduleTable } from '../../ui/SimulationView';
 import { Table } from '../../ui/Table';
 import { SelectField } from '../../ui/Field';
 import { ChipFilter } from '../../ui/ListFilters';
+import { ExpedienteBanner } from './MyExpediente';
 
 /*
  * Portal del socio: consulta de su propia cuenta. Lo que puede enviar es el reporte de un pago con su comprobante
@@ -66,15 +67,20 @@ export function PortalHome() {
         {(a) => {
           const live = a.loans.filter((l) => l.status === 'DESEMBOLSADO');
           const owed = live.reduce((t, l) => t + toCents(l.outstanding ?? '0'), 0n);
+          const expOk = a.expediente_complete;
           return (
             <>
+              {!expOk && <ExpedienteBanner pending={a.expediente_pending} onGo={() => navigate('/my/expediente')} />}
               <Alerts alerts={a.alerts} />
               <div className="stats">
-                <Stat label="Sus ahorros (aportaciones)" value={formatMoney(a.savings.balances.regular)} note="Aportes + dividendos − retiros" tone="ok" />
+                {expOk
+                  ? <Stat label="Sus ahorros (aportaciones)" value={formatMoney(a.savings.balances.regular)} note="Aportes + dividendos − retiros" tone="ok" />
+                  : <Stat label="Sus ahorros (aportaciones)" value="—" note="Complete su expediente para verlas" />}
                 <Stat label="Lo que debe en préstamos" value={formatMoney((Number(owed) / 100).toFixed(2))} note={live.length ? `${live.length} ${live.length === 1 ? 'préstamo vigente' : 'préstamos vigentes'}` : 'No tiene préstamos vigentes'} tone={a.alerts.some((x) => x.code === 'LOAN_OVERDUE') ? 'warn' : undefined} />
               </div>
               <div className="big-actions">
-                <BigActionCard icon="cash" title="Mis ahorros" text="Lo que ha aportado mes a mes y el saldo de su cuenta" href={href('/my/savings')} />
+                {!expOk && <BigActionCard icon="user" title="Completar expediente" text="Actualice sus datos personales para desbloquear sus aportaciones" href={href('/my/expediente')} />}
+                {expOk && <BigActionCard icon="cash" title="Mis ahorros" text="Lo que ha aportado mes a mes y el saldo de su cuenta" href={href('/my/savings')} />}
                 <BigActionCard icon="document" title="Mis préstamos" text="Saldo, tabla de amortización y calendario de pagos" href={href('/my/loans')} />
                 <BigActionCard icon="check" title="Reportar un pago" text="¿Ya depositó? Suba la foto o el PDF del comprobante para que la cooperativa lo verifique" href={href('/my/payments/new')} />
                 <BigActionCard icon="plus" title="Pedir un préstamo" text="Escoja el préstamo, cuánto y en cuántos meses; la cooperativa le responde aquí" href={href('/my/requests/new')} />
@@ -95,9 +101,20 @@ export function MySavings() {
   return (
     <>
       <BackLink href={href('/')}>Inicio</BackLink>
-      <PageHead title="Mis ahorros" subtitle="Cuánto tiene ahorrado y lo que ha aportado cada mes."
-        actions={<LinkButton href={href('/my/payments/new?kind=APORTACION')} icon="check">Reportar una aportación</LinkButton>} />
-      <Async state={q}>{(a) => <SavingsBody a={a} />}</Async>
+      <Async state={q}>
+        {(a) => !a.expediente_complete ? (
+          <div className="stack">
+            <PageHead title="Mis ahorros" />
+            <ExpedienteBanner pending={a.expediente_pending} onGo={() => navigate('/my/expediente')} />
+          </div>
+        ) : (
+          <>
+            <PageHead title="Mis ahorros" subtitle="Cuánto tiene ahorrado y lo que ha aportado cada mes."
+              actions={<LinkButton href={href('/my/payments/new?kind=APORTACION')} icon="check">Reportar una aportación</LinkButton>} />
+            <SavingsBody a={a} />
+          </>
+        )}
+      </Async>
     </>
   );
 }

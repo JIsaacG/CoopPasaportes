@@ -87,10 +87,22 @@ export interface MovementRow {
   audit_id: string; at: string; actor: string; action: string; label: string; areas: string[]; products: string[];
   member_code: string | null; reference: string | null; amount: string | null; own: boolean; reviewed: { by: string; at: string; note: string } | null;
 }
+/** Respuesta de GET /api/me/profile. */
+export interface SelfProfile {
+  expediente_complete: boolean;
+  expediente_pending: string[];
+  phone: string; phone_alt: string; email: string;
+  address: string; department: string; municipality: string;
+  birth_date: string | null; nationality: string;
+  occupation: string; workplace: string; declared_income: string | null;
+  reference_name: string; reference_phone: string; reference_relation: string;
+}
 /** Respuesta de GET /api/me/account (ver apps/api/src/handlers/self.ts). */
 export interface SelfAccount {
   as_of: string;
   member: { code: string; name: string; kind: string; status: string; join_date: string | null };
+  expediente_complete: boolean;
+  expediente_pending: string[];
   savings: Pick<SavingsView, 'balances' | 'rows' | 'open_period' | 'closings'>;
   monthly: MonthlyContribution[];
   loans: SelfLoanSummary[];
@@ -234,6 +246,8 @@ export const api = {
 
   /* portal del socio (solo su cuenta) */
   myAccount: () => get<SelfAccount>('/me/account'),
+  myProfile: () => get<SelfProfile>('/me/profile'),
+  updateMyProfile: (data: Partial<SelfProfile>) => put<{ expediente_complete: boolean }>('/me/profile', data),
   myLoan: (id: string) => get<SelfLoanDetail>(`/me/loans/${id}`),
   myFiniquitos: async () => asList<FiniquitoSummary>(await get('/me/finiquitos')),
   myFiniquito: (id: string) => get<FiniquitoDoc>(`/me/finiquitos/${id}`),
